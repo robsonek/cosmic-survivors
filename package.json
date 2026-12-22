@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Bullet Heaven/Roguelite multiplayer game",
   "type": "module",
+  "engines": {
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "dev:website": "cd website && python3 -m http.server 8080",
@@ -12,7 +15,7 @@
     "test": "vitest",
     "test:unit": "vitest run --dir tests/unit",
     "test:integration": "vitest run --dir tests/integration",
-    "lint": "eslint src --ext .ts",
+    "lint": "eslint src",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [
@@ -25,14 +28,14 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
-    "@types/node": "^20.11.0",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
     "@types/three": "^0.161.2",
-    "@typescript-eslint/eslint-plugin": "^6.19.0",
-    "@typescript-eslint/parser": "^6.19.0",
-    "eslint": "^8.56.0",
+    "eslint": "^10.17.0",
     "typescript": "^5.3.3",
-    "vite": "^5.0.12",
-    "vitest": "^1.2.2"
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@heroiclabs/nakama-js": "^2.7.1",

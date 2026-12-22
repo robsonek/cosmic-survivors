@@ -37,11 +37,13 @@ Battle endless waves of cosmic enemies, build devastating weapon combinations, u
 | Engine | [Phaser 4](https://phaser.io/) (beta) |
 | ECS | [bitECS](https://github.com/NateTheGreatt/bitECS) |
 | Language | TypeScript (strict mode) |
-| Build | Vite 5 |
+| Build | Vite 8 |
 | Backend | [Nakama](https://heroiclabs.com/nakama/) |
 | Deploy | Vercel |
 
 ## Quick Start
+
+Requires Node.js 22.13+, 24 or 26+.
 
 ```bash
 # Install dependencies
