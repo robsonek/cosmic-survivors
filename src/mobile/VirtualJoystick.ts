@@ -1,6 +1,8 @@
 /**
  * VirtualJoystick - Touch joystick for mobile movement.
- * Appears where the player touches on the left half of the screen.
+ * Always drawn in the bottom-left corner, so it never covers the arena. A touch
+ * on the pad steers from its center; a touch elsewhere on the left half steers
+ * from the point where the finger landed.
  * Outputs normalized moveX/moveY in range -1..1.
  */
 
@@ -17,13 +19,16 @@ export class VirtualJoystick {
   private base: Phaser.GameObjects.Graphics;
   private thumb: Phaser.GameObjects.Graphics;
 
-  private baseX = 0;
-  private baseY = 0;
-  private thumbX = 0;
-  private thumbY = 0;
+  /** Center of the drawn pad. */
+  private padX = 0;
+  private padY = 0;
+  /** Point the finger movement is measured from. */
+  private originX = 0;
+  private originY = 0;
 
-  private readonly baseRadius = 80;
-  private readonly thumbRadius = 30;
+  private readonly baseRadius = 50;
+  private readonly thumbRadius = 21;
+  private readonly padMargin = 25;
   private readonly deadZone = 0.15; // 15% of base radius
 
   private activePointerId: number | null = null;
@@ -38,14 +43,12 @@ export class VirtualJoystick {
     this.base = scene.add.graphics();
     this.base.setScrollFactor(0);
     this.base.setDepth(300);
-    this.base.setVisible(false);
 
     // Thumb circle (filled, more opaque)
     this.thumb = scene.add.graphics();
     this.thumb.setScrollFactor(0);
     this.thumb.setDepth(301);
-    this.thumb.setVisible(false);
-
+    this.layout(scene.cameras.main.height);
     this.setupListeners();
   }
 
@@ -61,50 +64,15 @@ export class VirtualJoystick {
       if (this.activePointerId !== null) return;
 
       this.activePointerId = pointer.id;
-      this.baseX = pointer.x;
-      this.baseY = pointer.y;
-      this.thumbX = pointer.x;
-      this.thumbY = pointer.y;
+      const onPad = Math.hypot(pointer.x - this.padX, pointer.y - this.padY) <= this.baseRadius * 1.5;
+      this.originX = onPad ? this.padX : pointer.x;
+      this.originY = onPad ? this.padY : pointer.y;
       this._isActive = true;
-
-      this.drawBase();
-      this.drawThumb();
-      this.base.setVisible(true);
-      this.thumb.setVisible(true);
+      this.steer(pointer);
     });
 
     this.scene.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      if (pointer.id !== this.activePointerId) return;
-
-      const dx = pointer.x - this.baseX;
-      const dy = pointer.y - this.baseY;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-
-      // Clamp thumb within base radius
-      if (dist > this.baseRadius) {
-        this.thumbX = this.baseX + (dx / dist) * this.baseRadius;
-        this.thumbY = this.baseY + (dy / dist) * this.baseRadius;
-      } else {
-        this.thumbX = pointer.x;
-        this.thumbY = pointer.y;
-      }
-
-      // Calculate normalized output with dead zone
-      const clampedDist = Math.min(dist, this.baseRadius);
-      const normalizedDist = clampedDist / this.baseRadius;
-
-      if (normalizedDist < this.deadZone) {
-        this._moveX = 0;
-        this._moveY = 0;
-      } else {
-        // Remap from [deadZone..1] to [0..1]
-        const remapped = (normalizedDist - this.deadZone) / (1 - this.deadZone);
-        const angle = Math.atan2(dy, dx);
-        this._moveX = Math.cos(angle) * remapped;
-        this._moveY = Math.sin(angle) * remapped;
-      }
-
-      this.drawThumb();
+      if (pointer.id === this.activePointerId) this.steer(pointer);
     });
 
     const onPointerUp = (pointer: Phaser.Input.Pointer) => {
@@ -115,38 +83,46 @@ export class VirtualJoystick {
       this._moveY = 0;
       this._isActive = false;
 
-      this.base.setVisible(false);
-      this.thumb.setVisible(false);
+      this.draw();
     };
 
     this.scene.input.on('pointerup', onPointerUp);
     this.scene.input.on('pointerupoutside', onPointerUp);
   }
 
-  private drawBase(): void {
-    this.base.clear();
-    this.base.setPosition(this.baseX, this.baseY);
-
-    // Semi-transparent filled circle
-    this.base.fillStyle(0xffffff, 0.1);
-    this.base.fillCircle(0, 0, this.baseRadius);
-
-    // White stroke
-    this.base.lineStyle(2, 0xffffff, 0.3);
-    this.base.strokeCircle(0, 0, this.baseRadius);
+  private steer(pointer: Phaser.Input.Pointer): void {
+    const dx = pointer.x - this.originX;
+    const dy = pointer.y - this.originY;
+    const tilt = Math.min(1, Math.hypot(dx, dy) / this.baseRadius);
+    // Remap from [deadZone..1] to [0..1]
+    const strength = Math.max(0, (tilt - this.deadZone) / (1 - this.deadZone));
+    const angle = Math.atan2(dy, dx);
+    this._moveX = Math.cos(angle) * strength;
+    this._moveY = Math.sin(angle) * strength;
+    this.draw();
   }
 
-  private drawThumb(): void {
-    this.thumb.clear();
-    this.thumb.setPosition(this.thumbX, this.thumbY);
+  /** Faint while idle, brighter while in use. */
+  private draw(): void {
+    const alpha = this._isActive ? 1 : 0.5;
+    this.base.clear().setPosition(this.padX, this.padY);
+    this.base.fillStyle(0x222222, 0.5 * alpha).fillCircle(0, 0, this.baseRadius);
+    this.base.lineStyle(2, 0x00ffff, 0.6 * alpha).strokeCircle(0, 0, this.baseRadius);
 
-    // Cyan filled thumb
-    this.thumb.fillStyle(0x00ffff, 0.7);
-    this.thumb.fillCircle(0, 0, this.thumbRadius);
+    this.thumb.clear().setPosition(this.padX + this._moveX * this.baseRadius, this.padY + this._moveY * this.baseRadius);
+    this.thumb.fillStyle(0x00ffff, 0.6 * alpha).fillCircle(0, 0, this.thumbRadius);
+    this.thumb.lineStyle(2, 0x00ffff, 0.9 * alpha).strokeCircle(0, 0, this.thumbRadius);
+  }
 
-    // Brighter border
-    this.thumb.lineStyle(2, 0x00ffff, 0.9);
-    this.thumb.strokeCircle(0, 0, this.thumbRadius);
+  layout(screenHeight: number): void {
+    this.padX = this.padMargin + this.baseRadius;
+    this.padY = screenHeight - this.padMargin - this.baseRadius;
+    this.draw();
+  }
+
+  setVisible(visible: boolean): void {
+    this.base.setVisible(visible);
+    this.thumb.setVisible(visible);
   }
 
   /** Get the movement direction angle in radians (for dash direction etc.) */

@@ -444,15 +444,17 @@ export class GameScene extends Phaser.Scene {
     this.crosshair.setDepth(200);
     this.drawCrosshair();
 
-    // Create MiniMap (bottom-left corner) — smaller on mobile
-    const minimapPadding = this.isMobileDevice ? 10 : 20;
-    const minimapSize = this.isMobileDevice ? 100 : 150;
+    // Create MiniMap (bottom-left corner)
+    const minimapPadding = 20;
+    const minimapSize = 150;
     this.miniMap = new MiniMap(this, {
       x: minimapPadding,
       y: this.cameras.main.height - minimapSize - minimapPadding,
       size: minimapSize,
       range: 600, // View range in world units
     });
+    // The joystick needs that corner, and the whole arena is on the screen anyway
+    if (this.isMobileDevice) this.miniMap.visible = false;
 
     // Create enhanced damage number system
     this.damageNumbers = new DamageNumberSystem(this);
@@ -567,7 +569,7 @@ export class GameScene extends Phaser.Scene {
 
     this.background.resize(w, h);
 
-    this.levelText.setPosition(mob ? 118 : 10, h - 35);
+    this.levelText.setPosition(mob ? 136 : 10, h - 35);
     this.timeText.setX(mob ? w - 130 : w - 100);
     const rightX = mob ? w - 80 : w - 20;
     this.progressionText.setX(rightX);
@@ -577,8 +579,8 @@ export class GameScene extends Phaser.Scene {
     this.gameModeText.setX(w / 2);
     this.comboContainer.setX(w / 2);
 
-    const minimapSize = mob ? 100 : 150;
-    const minimapPadding = mob ? 10 : 20;
+    const minimapSize = 150;
+    const minimapPadding = 20;
     this.miniMap.setPosition(minimapPadding, h - minimapSize - minimapPadding);
     powerUpSystem.setHUDPosition(w - this.powerUpHudMargin, 10);
     this.waveAnnouncer.resize(w, h);
@@ -876,7 +878,7 @@ export class GameScene extends Phaser.Scene {
       strokeThickness: 2,
     }).setScrollFactor(0).setDepth(100);
 
-    this.levelText = this.add.text(mob ? 118 : 10, h - 35, 'LV 1', {
+    this.levelText = this.add.text(mob ? 136 : 10, h - 35, 'LV 1', {
       fontFamily: 'monospace',
       fontSize: mob ? '12px' : '14px',
       color: '#ffff00',
@@ -2749,7 +2751,7 @@ export class GameScene extends Phaser.Scene {
     this.sound.play('sfx_death', { volume: 0.5 });
     this.createDeathEffect(this.player.x, this.player.y);
     this.player.setVisible(false);
-    this.mobileInput?.hideButtons();
+    this.mobileInput?.hideControls();
 
     // Submit score to difficulty system for high score tracking; the bot does not compete
     if (!this.bot.enabled) difficultySystem.submitScore({
