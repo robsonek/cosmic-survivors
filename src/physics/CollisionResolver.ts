@@ -5,7 +5,7 @@
  * knockback forces in response to collisions.
  */
 
-import { hasComponent } from 'bitecs';
+import { hasComponent } from '@ecs/bitecs';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { ICollision } from '../shared/interfaces/IPhysics';
 import { Position, Velocity, Movement, CircleCollider, RectCollider } from '../shared/types/components';
@@ -216,8 +216,8 @@ export class CollisionResolver {
 
     const overlap = minDist - dist + 0.1; // Buffer
 
-    let normalX = 0;
-    let normalY = 0;
+    let normalX: number;
+    let normalY: number;
 
     if (dist > 0.0001) {
       normalX = dx / dist;

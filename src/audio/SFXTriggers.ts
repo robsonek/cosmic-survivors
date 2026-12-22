@@ -232,7 +232,7 @@ export class SFXTriggers {
    */
   private playPlayerHitSound(
     amount: number,
-    position: { x: number; y: number }
+    _position: { x: number; y: number }
   ): void {
     // Volume scales with damage taken
     const volumeScale = Math.min(1, amount / 50);
@@ -370,7 +370,7 @@ export class SFXTriggers {
   /**
    * Handle wave start.
    */
-  private onWaveStart(event: WaveStartEvent): void {
+  private onWaveStart(_event: WaveStartEvent): void {
     if (!this.enabled) return;
 
     this.audioManager.playSFX({
@@ -382,7 +382,7 @@ export class SFXTriggers {
   /**
    * Handle wave complete.
    */
-  private onWaveComplete(event: WaveCompleteEvent): void {
+  private onWaveComplete(_event: WaveCompleteEvent): void {
     if (!this.enabled) return;
 
     this.audioManager.playSFX({
@@ -394,7 +394,7 @@ export class SFXTriggers {
   /**
    * Handle boss spawn - dramatic warning.
    */
-  private onBossSpawn(event: BossSpawnEvent): void {
+  private onBossSpawn(_event: BossSpawnEvent): void {
     if (!this.enabled) return;
 
     // Warning sound first
@@ -707,7 +707,7 @@ export class SFXTriggers {
    */
   private playComboMilestone(milestone: number): void {
     let sfxKey: string;
-    let volume = 0.6;
+    let volume: number;
 
     switch (milestone) {
       case 10:

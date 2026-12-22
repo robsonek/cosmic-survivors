@@ -39,16 +39,44 @@ import {
 import { difficultySystem, DifficultyMode } from '../systems/DifficultySystem';
 import { getGameMode } from '../shared/utils/urlParams';
 import { isMobile, MobileInputAdapter } from '../mobile';
+import { BASE_PLAYER_STATS, computePlayerStats } from '../systems/PlayerStats';
+import {
+  EXPLOSION_RADIUS,
+  HEAL_PER_SECOND,
+  HEAL_RADIUS,
+  SHIELD_DAMAGE_FACTOR,
+  SHIELD_HALF_ARC,
+  hitsShield,
+  stepEnemy,
+  type EnemyBehaviorId,
+} from '../systems/EnemyBehavior';
+
+/** Above this count new XP is merged into existing orbs. */
+const MAX_XP_ORBS = 150;
+/** Boss sprites are scaled 3-4x by definition, which would cover most of the arena. */
+const BOSS_DISPLAY_SCALE = 0.6;
+/** Fan angle between extra projectiles of weapons without their own spread. */
+const EXTRA_PROJECTILE_SPREAD = 6;
+const SHIELD_DURATION = 3;
+/** Ignore clicks right after death so the summary is not skipped by accident. */
+const RESTART_DELAY_MS = 600;
 
 interface Enemy extends Phaser.GameObjects.Sprite {
+  /** Unique per spawned enemy, unlike enemyId which is the type. */
+  uid: number;
   enemyId: string;
   speed: number;
   hp: number;
   maxHp: number;
   damage: number;
   xpValue: number;
-  behavior: 'chase' | 'circle' | 'dash' | 'ranged';
+  behavior: EnemyBehaviorId;
   behaviorTimer: number;
+  facing: number;
+  hitRadius: number;
+  baseTint: number;
+  isDead: boolean;
+  shieldArc?: Phaser.GameObjects.Graphics;
   dashTarget?: { x: number; y: number };
   isBoss: boolean;
 }
@@ -61,6 +89,9 @@ interface Projectile extends Phaser.GameObjects.Sprite {
   piercing: number;
   homing: boolean;
   isEnemy: boolean;
+  isCritical: boolean;
+  /** Enemies already hit, so a piercing shot damages each of them once. */
+  hitEnemies: Set<number>;
 }
 
 interface XPOrb extends Phaser.GameObjects.Sprite {
@@ -76,26 +107,22 @@ export class GameScene extends Phaser.Scene {
   // Game mode from URL parameters
   private gameMode: string = 'standard';
 
-  // Player stats - base stats, progression system adds power over time
-  private stats = {
-    maxHp: 150,
-    hp: 150,
-    speed: 300,
-    damageMultiplier: 1,
-    fireRateMultiplier: 1.5,  // Reduced base fire rate (was 2x)
-    magnetRadius: 180,
-    regenRate: 0,
-    additionalProjectiles: 0,  // No extra projectiles at start
-    piercingBonus: 0,
-    critChance: 0,
-    xpMultiplier: 1,
-  };
+  // Base stats plus acquired upgrades; the time progression system adds power on top
+  private stats = { ...BASE_PLAYER_STATS, hp: BASE_PLAYER_STATS.maxHp };
 
   // Game state
   private score = 0;
   private kills = 0;
   private gameTime = 0;
-  private isPaused = false;
+  private isSelectingUpgrade = false;
+  private isUserPaused = false;
+  private isPortraitBlocked = false;
+  private pendingLevelUps = 0;
+  private pauseOverlay: Phaser.GameObjects.Container | null = null;
+  private nextEnemyUid = 0;
+  private blockTimer = 0;
+  private reviveInvulnerability = 0;
+  private momentumBonus = 0;
   private isGameOver = false;
   private weaponCooldowns: Map<string, number> = new Map();
   private practiceModeTimer = 0;
@@ -106,7 +133,7 @@ export class GameScene extends Phaser.Scene {
     dash: { cooldown: 0, maxCooldown: 3, active: false, duration: 0 },
     ultimate: { cooldown: 0, maxCooldown: 30 },
     bomb: { cooldown: 0, maxCooldown: 20 },
-    shield: { cooldown: 0, maxCooldown: 15, active: false, hp: 0, maxHp: 50 }
+    shield: { cooldown: 0, maxCooldown: 15, active: false, duration: 0, hp: 0, maxHp: 50 }
   };
   private isInvincible = false;
   private dashTarget = { x: 0, y: 0 };
@@ -134,8 +161,7 @@ export class GameScene extends Phaser.Scene {
 
   // Ice patch slow effect tracking
   private iceSlowTimer = 0;
-  private iceSlowActive = false;
-  private baseSpeed = 300;
+  private iceSlowFactor = 1;
 
   // Combo UI elements
   private comboContainer!: Phaser.GameObjects.Container;
@@ -167,6 +193,8 @@ export class GameScene extends Phaser.Scene {
   private timeText!: Phaser.GameObjects.Text;
   private hpBar!: Phaser.GameObjects.Graphics;
   private xpBar!: Phaser.GameObjects.Graphics;
+  private starfield!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private deathEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private background!: Phaser.GameObjects.TileSprite;
   private difficultyText!: Phaser.GameObjects.Text;
   private gameModeText!: Phaser.GameObjects.Text;
@@ -199,6 +227,17 @@ export class GameScene extends Phaser.Scene {
     super({ key: 'GameScene' });
   }
 
+  private get isPaused(): boolean {
+    return this.isGameOver || this.isSelectingUpgrade || this.isUserPaused || this.isPortraitBlocked;
+  }
+
+  private readonly handleLevelUp = (): void => {
+    // Several levels can arrive at once; each one gets its own selection screen
+    this.pendingLevelUps++;
+  };
+
+  private readonly handleComboEventBound = (event: IComboEvent): void => this.handleComboEvent(event);
+
   preload(): void {
     this.load.image('player', 'assets/sprites/player.png');
     this.load.image('enemy_drone', 'assets/sprites/enemyRed1.png');
@@ -206,9 +245,15 @@ export class GameScene extends Phaser.Scene {
     this.load.image('enemy_tank', 'assets/sprites/enemyGreen3.png');
     this.load.image('enemy_shooter', 'assets/sprites/enemyBlue2.png');
     this.load.image('enemy_swarm', 'assets/sprites/enemyRed4.png');
+    this.load.image('enemy_splitter', 'assets/sprites/enemyGreen1.png');
+    this.load.image('enemy_splitter_mini', 'assets/sprites/enemyGreen4.png');
+    this.load.image('enemy_teleporter', 'assets/sprites/enemyBlue4.png');
+    this.load.image('enemy_shielder', 'assets/sprites/enemyBlue5.png');
+    this.load.image('enemy_exploder', 'assets/sprites/enemyRed5.png');
+    this.load.image('enemy_healer', 'assets/sprites/enemyGreen5.png');
     this.load.image('boss_mothership', 'assets/sprites/enemyBlack5.png');
     this.load.image('boss_destroyer', 'assets/sprites/enemyBlack3.png');
-    this.load.image('laser_blue', 'assets/sprites/projectiles/laserBlue01.png');
+    this.load.image('projectile_laser', 'assets/sprites/projectiles/laserBlue01.png');
     this.load.image('laser_green', 'assets/sprites/projectiles/laserGreen11.png');
     this.load.image('laser_red', 'assets/sprites/projectiles/laserRed01.png');
     this.load.image('xp_orb', 'assets/sprites/powerupGreen.png');
@@ -259,9 +304,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Set up combo system event handler
-    this.comboSystem.addEventListener((event: IComboEvent) => {
-      this.handleComboEvent(event);
-    });
+    this.comboSystem.addEventListener(this.handleComboEventBound);
 
     // Set up kill streak callbacks
     killStreakSystem.setOnMilestoneReached((event: IKillStreakEvent) => {
@@ -286,18 +329,16 @@ export class GameScene extends Phaser.Scene {
     this.score = 0;
     this.kills = 0;
     this.gameTime = 0;
-    this.isPaused = false;
+    this.isSelectingUpgrade = false;
+    this.isUserPaused = false;
+    this.isPortraitBlocked = false;
+    this.pendingLevelUps = 0;
+    this.pauseOverlay = null;
     this.isGameOver = false;
     this.practiceModeTimer = 0;
     this.resetStats();
     this.resetAbilities();
     this.contactDamageCooldown = 0;
-
-    // Apply practice mode modifications
-    if (this.gameMode === 'practice') {
-      this.stats.maxHp = 99999;
-      this.stats.hp = 99999;
-    }
 
     // Background
     this.background = this.add.tileSprite(
@@ -309,6 +350,16 @@ export class GameScene extends Phaser.Scene {
 
     // Starfield
     this.createStarfield();
+
+    // Shared by all deaths, so killing a crowd does not create an emitter per enemy
+    this.deathEmitter = this.add.particles(0, 0, 'fire', {
+      speed: { min: 50, max: 150 },
+      scale: { start: 0.4, end: 0 },
+      alpha: { start: 1, end: 0 },
+      lifespan: 400,
+      blendMode: Phaser.BlendModes.ADD,
+      emitting: false,
+    });
 
     // Player
     this.player = this.add.sprite(
@@ -394,10 +445,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Level up callback
-    this.upgradeSystem.onLevelUp(() => {
-      this.sound.play('sfx_levelup', { volume: 0.5 });
-      this.showUpgradeSelection();
-    });
+    this.upgradeSystem.onLevelUp(this.handleLevelUp);
 
     // Input
     this.cursors = this.input.keyboard!.createCursorKeys();
@@ -426,8 +474,9 @@ export class GameScene extends Phaser.Scene {
         onUltimate: () => this.useUltimate(),
         onBomb: () => this.useBomb(),
         onShield: () => this.useShield(),
-        onPause: () => {
-          this.isPaused = !this.isPaused;
+        onPause: () => this.togglePause(),
+        onPortraitChange: (isPortrait) => {
+          this.isPortraitBlocked = isPortrait;
         },
       });
 
@@ -445,6 +494,98 @@ export class GameScene extends Phaser.Scene {
       // Show system cursor on mobile (no crosshair replacement needed)
       this.input.setDefaultCursor('default');
     }
+
+    this.input.keyboard!.on('keydown-ESC', this.togglePause, this);
+    this.input.keyboard!.on('keydown-P', this.togglePause, this);
+
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this);
+  }
+
+  /** Release everything that outlives the scene, so a restart starts clean. */
+  private shutdown(): void {
+    this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
+    this.upgradeSystem.offLevelUp(this.handleLevelUp);
+    this.comboSystem.removeEventListener(this.handleComboEventBound);
+    this.upgradeUI.destroy();
+    this.mobileInput?.destroy();
+    this.mobileInput = null;
+  }
+
+  /** Reposition the interface; on mobile the canvas follows the window size. */
+  private layout(gameSize: Phaser.Structs.Size): void {
+    const w = gameSize.width;
+    const h = gameSize.height;
+    const mob = this.isMobileDevice;
+
+    this.background.setSize(w * 2, h * 2);
+    this.starfield.destroy();
+    this.createStarfield();
+
+    this.levelText.setPosition(10, h - 35);
+    this.timeText.setX(mob ? w - 130 : w - 100);
+    const rightX = mob ? w - 80 : w - 20;
+    this.progressionText.setX(rightX);
+    this.killStreakText.setX(rightX);
+    this.killStreakEffectText.setX(rightX);
+    this.difficultyText.setX(w / 2);
+    this.gameModeText.setX(w / 2);
+    this.comboContainer.setX(w / 2);
+
+    const minimapSize = mob ? 100 : 150;
+    const minimapPadding = mob ? 10 : 20;
+    this.miniMap.setPosition(minimapPadding, h - minimapSize - minimapPadding);
+    powerUpSystem.setHUDPosition(w - 220, 130);
+    this.waveAnnouncer.resize(w, h);
+    this.upgradeUI.resize(w, h);
+    this.mobileInput?.layout(w, h);
+
+    this.player.x = Phaser.Math.Clamp(this.player.x, 40, w - 40);
+    this.player.y = Phaser.Math.Clamp(this.player.y, 40, h - 40);
+    if (this.pauseOverlay) {
+      this.hidePauseOverlay();
+      this.showPauseOverlay();
+    }
+  }
+
+  private togglePause(event?: KeyboardEvent): void {
+    if (event?.repeat) return;
+    if (this.isGameOver || this.isSelectingUpgrade) return;
+
+    this.isUserPaused = !this.isUserPaused;
+    this.time.paused = this.isUserPaused;
+    if (this.isUserPaused) {
+      this.tweens.pauseAll();
+      this.showPauseOverlay();
+    } else {
+      this.tweens.resumeAll();
+      this.hidePauseOverlay();
+      this.clearAbilityKeys();
+    }
+  }
+
+  /** Forget presses made while paused, otherwise they fire on resume. */
+  private clearAbilityKeys(): void {
+    for (const key of Object.values(this.abilityKeys)) key.reset();
+  }
+
+  private showPauseOverlay(): void {
+    const { width, height } = this.scale;
+    const style = { fontFamily: 'monospace', color: '#00ffff', stroke: '#000000', strokeThickness: 4 };
+    this.pauseOverlay = this.add.container(0, 0, [
+      this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.6),
+      this.add.text(width / 2, height / 2 - 20, 'PAUSED', { ...style, fontSize: '48px' }).setOrigin(0.5),
+      this.add.text(
+        width / 2, height / 2 + 30,
+        this.isMobileDevice ? 'Tap the pause button to resume' : 'Press ESC or P to resume',
+        { ...style, fontSize: '16px' }
+      ).setOrigin(0.5),
+    ]).setDepth(250);
+  }
+
+  private hidePauseOverlay(): void {
+    this.pauseOverlay?.destroy();
+    this.pauseOverlay = null;
   }
 
   private resetAbilities(): void {
@@ -452,9 +593,14 @@ export class GameScene extends Phaser.Scene {
       dash: { cooldown: 0, maxCooldown: 3, active: false, duration: 0 },
       ultimate: { cooldown: 0, maxCooldown: 30 },
       bomb: { cooldown: 0, maxCooldown: 20 },
-      shield: { cooldown: 0, maxCooldown: 15, active: false, hp: 0, maxHp: 50 }
+      shield: { cooldown: 0, maxCooldown: 15, active: false, duration: 0, hp: 0, maxHp: 50 }
     };
     this.isInvincible = false;
+    this.iceSlowFactor = 1;
+    this.iceSlowTimer = 0;
+    this.blockTimer = 0;
+    this.reviveInvulnerability = 0;
+    this.momentumBonus = 0;
   }
 
   private createAbilityUI(): void {
@@ -634,23 +780,11 @@ export class GameScene extends Phaser.Scene {
   }
 
   private resetStats(): void {
-    this.stats = {
-      maxHp: 150,
-      hp: 150,
-      speed: 300,
-      damageMultiplier: 1,
-      fireRateMultiplier: 1.5,  // Reduced base fire rate
-      magnetRadius: 180,
-      regenRate: 0,
-      additionalProjectiles: 0,  // No extra projectiles at start
-      piercingBonus: 0,
-      critChance: 0,
-      xpMultiplier: 1,
-    };
+    this.stats = { ...BASE_PLAYER_STATS, hp: BASE_PLAYER_STATS.maxHp };
   }
 
   private createStarfield(): void {
-    const particles = this.add.particles(0, 0, 'star', {
+    this.starfield = this.add.particles(0, 0, 'star', {
       x: { min: 0, max: this.cameras.main.width },
       y: -10,
       lifespan: 8000,
@@ -661,7 +795,7 @@ export class GameScene extends Phaser.Scene {
       frequency: 200,
       blendMode: Phaser.BlendModes.ADD,
     });
-    particles.setDepth(-5);
+    this.starfield.setDepth(-5);
   }
 
   private createUI(): void {
@@ -761,13 +895,21 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showUpgradeSelection(): void {
-    this.isPaused = true;
     const upgrades = this.upgradeSystem.getRandomUpgrades(3);
+    if (upgrades.length === 0) {
+      // Everything is maxed out - nothing to choose from
+      this.pendingLevelUps = 0;
+      return;
+    }
+
+    this.pendingLevelUps--;
+    this.isSelectingUpgrade = true;
+    this.sound.play('sfx_levelup', { volume: 0.5 });
 
     const uiUpgrades = upgrades.map((u: IUpgrade) => ({
       id: u.id,
       name: u.name,
-      description: u.description,
+      description: this.upgradeSystem.getUpgradeDescriptionWithLevel(u.id),
       icon: u.icon,
       level: u.currentLevel,
       maxLevel: u.maxLevel,
@@ -777,42 +919,28 @@ export class GameScene extends Phaser.Scene {
     this.upgradeUI.showUpgrades(uiUpgrades, (selected) => {
       this.upgradeSystem.selectUpgrade(selected.id);
       this.applyUpgrades();
-      this.isPaused = false;
+      this.isSelectingUpgrade = false;
+      this.clearAbilityKeys();
+      if (this.pendingLevelUps > 0) this.showUpgradeSelection();
     });
   }
 
   private applyUpgrades(): void {
-    const upgrades = this.upgradeSystem.getAcquiredUpgrades();
+    const previousMaxHp = this.stats.maxHp;
+    const stats = computePlayerStats(this.upgradeSystem.getAcquiredUpgrades());
 
-    // Reset to base stats (progression system adds power over time)
-    this.stats.maxHp = 150;
-    this.stats.speed = 300;
-    this.stats.damageMultiplier = 1;
-    this.stats.fireRateMultiplier = 1.5;  // Reduced base fire rate
-    this.stats.magnetRadius = 180;
-    this.stats.regenRate = 0;
-    this.stats.additionalProjectiles = 0;  // No extra projectiles at start
-    this.stats.piercingBonus = 0;
-    this.stats.critChance = 0;
-    this.stats.xpMultiplier = 1;
+    // Extra max HP is granted as healing too; losing max HP only clamps
+    const gained = Math.max(0, stats.maxHp - previousMaxHp);
+    this.stats = { ...stats, hp: Math.min(this.stats.hp + gained, stats.maxHp) };
+  }
 
-    for (const upgrade of upgrades) {
-      const level = upgrade.currentLevel;
-      switch (upgrade.id) {
-        case 'vital_force': this.stats.maxHp += 20 * level; break;
-        case 'regeneration': this.stats.regenRate += 1 * level; break;
-        case 'power_strike': this.stats.damageMultiplier += 0.25 * level; break;
-        case 'rapid_fire': this.stats.fireRateMultiplier = Math.max(0.3, 1 - 0.1 * level); break;
-        case 'multishot': this.stats.additionalProjectiles += level; break;
-        case 'piercing_rounds': this.stats.piercingBonus += level; break;
-        case 'critical_strike': this.stats.critChance += 0.1 * level; break;
-        case 'swift_feet': this.stats.speed += 35 * level; break;
-        case 'xp_magnet': this.stats.magnetRadius += 40 * level; break;
-        case 'wisdom': this.stats.xpMultiplier += 0.15 * level; break;
-      }
-    }
-
-    this.stats.hp = Math.min(this.stats.hp, this.stats.maxHp);
+  /** All bonuses that apply to any damage dealt by the player. */
+  private getDamageMultiplier(): number {
+    return this.stats.damageMultiplier *
+      this.upgradeSystem.getBerserkerMultiplier(this.stats.hp, this.stats.maxHp) *
+      this.timeProgression.damageMultiplier *
+      powerUpSystem.getMultipliers().damageMultiplier *
+      killStreakSystem.getDamageMultiplier();
   }
 
   update(_time: number, delta: number): void {
@@ -842,6 +970,10 @@ export class GameScene extends Phaser.Scene {
 
     // Update ice slow effect
     this.updateIceSlowEffect(dt);
+
+    if (this.blockTimer > 0) this.blockTimer -= dt;
+    if (this.reviveInvulnerability > 0) this.reviveInvulnerability -= dt;
+    this.momentumBonus = Math.max(0, this.momentumBonus - 0.02 * dt);
 
     // Update contact damage cooldown (iframes)
     if (this.contactDamageCooldown > 0) {
@@ -909,7 +1041,12 @@ export class GameScene extends Phaser.Scene {
 
     // Update low health vignette
     const hpPercent = this.stats.hp / this.stats.maxHp;
-    this.screenEffects.setLowHealth(hpPercent < 0.25, hpPercent);
+    this.screenEffects.setLowHealth(!this.isGameOver && hpPercent < 0.25, hpPercent);
+
+    // Opened last, so the frame that granted the level is fully processed
+    if (this.pendingLevelUps > 0 && !this.isPaused) {
+      this.showUpgradeSelection();
+    }
   }
 
   private handleAbilityInput(): void {
@@ -940,6 +1077,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private useDash(): void {
+    if (this.isPaused) return;
     if (this.abilities.dash.cooldown > 0 || this.abilities.dash.active) return;
 
     // Calculate dash target: joystick direction on mobile, mouse cursor on desktop
@@ -1019,6 +1157,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private useUltimate(): void {
+    if (this.isPaused) return;
     if (this.abilities.ultimate.cooldown > 0) return;
 
     this.abilities.ultimate.cooldown = this.abilities.ultimate.maxCooldown;
@@ -1030,23 +1169,13 @@ export class GameScene extends Phaser.Scene {
     this.createUltimateEffect();
 
     // Damage all enemies within radius
-    const ultimateRadius = 300;
-    const ultimateDamage = 100 * this.stats.damageMultiplier;
+    const ultimateRadius = 300 * this.stats.areaMultiplier;
+    const ultimateDamage = 100 * this.getDamageMultiplier();
 
-    for (let i = this.enemies.length - 1; i >= 0; i--) {
-      const enemy = this.enemies[i];
+    for (const enemy of [...this.enemies]) {
       const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y);
-
-      if (dist <= ultimateRadius) {
-        enemy.hp -= ultimateDamage;
-        enemy.setTint(0xff8800);
-        this.time.delayedCall(100, () => {
-          if (enemy.active) enemy.clearTint();
-        });
-
-        if (enemy.hp <= 0) {
-          this.killEnemy(enemy, i);
-        }
+      if (dist <= ultimateRadius + enemy.hitRadius) {
+        this.damageEnemy(enemy, ultimateDamage, 0xff8800);
       }
     }
 
@@ -1059,7 +1188,7 @@ export class GameScene extends Phaser.Scene {
     graphics.setDepth(50);
 
     let radius = 0;
-    const maxRadius = 300;
+    const maxRadius = 300 * this.stats.areaMultiplier;
     const duration = 300;
     const startTime = this.time.now;
 
@@ -1108,6 +1237,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private useBomb(): void {
+    if (this.isPaused) return;
     if (this.abilities.bomb.cooldown > 0) return;
 
     this.abilities.bomb.cooldown = this.abilities.bomb.maxCooldown;
@@ -1140,19 +1270,10 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Small damage to all enemies
-    const bombDamage = 20 * this.stats.damageMultiplier;
+    const bombDamage = 20 * this.getDamageMultiplier();
 
-    for (let i = this.enemies.length - 1; i >= 0; i--) {
-      const enemy = this.enemies[i];
-      enemy.hp -= bombDamage;
-      enemy.setTint(0xff00ff);
-      this.time.delayedCall(100, () => {
-        if (enemy.active) enemy.clearTint();
-      });
-
-      if (enemy.hp <= 0) {
-        this.killEnemy(enemy, i);
-      }
+    for (const enemy of [...this.enemies]) {
+      this.damageEnemy(enemy, bombDamage, 0xff00ff);
     }
   }
 
@@ -1208,6 +1329,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private useShield(): void {
+    if (this.isPaused) return;
     if (this.abilities.shield.cooldown > 0 || this.abilities.shield.active) return;
 
     this.abilities.shield.active = true;
@@ -1216,12 +1338,8 @@ export class GameScene extends Phaser.Scene {
     // Play sound
     this.sound.play('sfx_powerup', { volume: 0.4 });
 
-    // Shield lasts 3 seconds or until HP depleted
-    this.time.delayedCall(3000, () => {
-      if (this.abilities.shield.active) {
-        this.deactivateShield();
-      }
-    });
+    // Counted down in updateAbilities, so it stops while the game is paused
+    this.abilities.shield.duration = SHIELD_DURATION;
   }
 
   private deactivateShield(): void {
@@ -1282,6 +1400,11 @@ export class GameScene extends Phaser.Scene {
       if (this.abilities.shield.cooldown < 0) this.abilities.shield.cooldown = 0;
     }
 
+    if (this.abilities.shield.active) {
+      this.abilities.shield.duration -= dt;
+      if (this.abilities.shield.duration <= 0) this.deactivateShield();
+    }
+
     // Update dash movement
     if (this.abilities.dash.active) {
       this.abilities.dash.duration -= dt;
@@ -1338,7 +1461,10 @@ export class GameScene extends Phaser.Scene {
 
     // Apply power-up speed boost multiplier
     const powerUps = powerUpSystem.getMultipliers();
-    const effectiveSpeed = this.stats.speed * powerUps.speedMultiplier;
+    const effectiveSpeed = this.stats.speed *
+      this.iceSlowFactor *
+      (1 + this.momentumBonus) *
+      powerUps.speedMultiplier;
     this.player.x += vx * effectiveSpeed * dt;
     this.player.y += vy * effectiveSpeed * dt;
 
@@ -1424,31 +1550,31 @@ export class GameScene extends Phaser.Scene {
       this.stats.additionalProjectiles +
       this.timeProgression.additionalProjectiles +
       powerUps.additionalProjectiles;
-    const spreadRad = Phaser.Math.DegToRad(weapon.computedSpread);
+    const spreadRad = Phaser.Math.DegToRad(
+      Math.max(weapon.computedSpread, Math.min(60, EXTRA_PROJECTILE_SPREAD * (count - 1)))
+    );
+    const damage = weapon.computedDamage * this.getDamageMultiplier();
     const startAngle = angle - spreadRad / 2;
     const step = count > 1 ? spreadRad / (count - 1) : 0;
 
     for (let i = 0; i < count; i++) {
       const projAngle = count === 1 ? angle : startAngle + step * i;
 
-      const proj = this.add.sprite(this.player.x, this.player.y, def.projectileTexture || 'laser_blue') as Projectile;
+      const proj = this.add.sprite(this.player.x, this.player.y, this.textures.exists(def.projectileTexture) ? def.projectileTexture : 'projectile_laser') as Projectile;
       proj.rotation = projAngle + Math.PI / 2;
       proj.vx = Math.cos(projAngle) * weapon.computedProjectileSpeed * 1.5;  // 50% faster projectiles
       proj.vy = Math.sin(projAngle) * weapon.computedProjectileSpeed * 1.5;  // 50% faster projectiles
       proj.lifetime = 3;
-      // Apply stats, time progression, power-up, and kill streak damage multipliers
-      proj.damage = weapon.computedDamage *
-        this.stats.damageMultiplier *
-        this.timeProgression.damageMultiplier *
-        powerUps.damageMultiplier *
-        killStreakSystem.getDamageMultiplier();
+      proj.damage = damage;
       proj.piercing = (def.piercing ? 3 : 0) + this.stats.piercingBonus;
       proj.homing = def.homing || false;
       proj.isEnemy = false;
+      proj.hitEnemies = new Set();
+      proj.isCritical = Math.random() < this.stats.critChance;
       proj.setScale(0.6);
       proj.setBlendMode(Phaser.BlendModes.ADD);
 
-      if (Math.random() < this.stats.critChance) {
+      if (proj.isCritical) {
         proj.damage *= 2;
         proj.setTint(0xff0000);
       }
@@ -1480,7 +1606,7 @@ export class GameScene extends Phaser.Scene {
     return enemiesWithDist.slice(0, count).map(e => e.enemy);
   }
 
-  private spawnEnemy(enemyType: string): void {
+  private spawnEnemy(enemyType: string, position?: { x: number; y: number }): void {
     const side = Phaser.Math.Between(0, 3);
     let x: number, y: number;
 
@@ -1490,97 +1616,116 @@ export class GameScene extends Phaser.Scene {
       case 2: x = Phaser.Math.Between(50, this.cameras.main.width - 50); y = this.cameras.main.height + 50; break;
       default: x = -50; y = Phaser.Math.Between(50, this.cameras.main.height - 50);
     }
+    if (position) ({ x, y } = position);
 
     const isBoss = enemyType.startsWith('boss_') || enemyType === 'mothership' || enemyType === 'destroyer';
     const data = isBoss ? waveManager.getScaledBoss(enemyType) : waveManager.getScaledEnemy(enemyType);
     if (!data) return;
 
-    const textureMap: Record<string, string> = {
-      'drone': 'enemy_drone',
-      'charger': 'enemy_charger',
-      'tank': 'enemy_tank',
-      'shooter': 'enemy_shooter',
-      'swarm': 'enemy_swarm',
-      'mothership': 'boss_mothership',
-      'destroyer': 'boss_destroyer',
-    };
-
-    const texture = textureMap[enemyType] || 'enemy_drone';
-
-    const enemy = this.add.sprite(x, y, texture) as Enemy;
-    enemy.setScale(data.scale * (isBoss ? 1.5 : 1));
+    const enemy = this.add.sprite(x, y, data.texture) as Enemy;
+    enemy.uid = this.nextEnemyUid++;
+    enemy.setScale(data.scale * (isBoss ? BOSS_DISPLAY_SCALE : 1));
     enemy.enemyId = data.id;
     enemy.speed = data.speed * difficultySystem.getEnemySpeedMultiplier();
     enemy.hp = Math.ceil(data.hp * difficultySystem.getEnemyHpMultiplier());
     enemy.maxHp = Math.ceil(data.hp * difficultySystem.getEnemyHpMultiplier());
     enemy.damage = Math.ceil(data.damage * difficultySystem.getEnemyDamageMultiplier());
     enemy.xpValue = Math.ceil(data.xpValue * difficultySystem.getXpMultiplier());
-    enemy.behavior = data.behavior as Enemy['behavior'];
+    enemy.behavior = data.behavior;
     enemy.behaviorTimer = 0;
+    enemy.facing = Phaser.Math.Angle.Between(x, y, this.player.x, this.player.y);
+    enemy.hitRadius = Math.max(40, Math.min(enemy.displayWidth, enemy.displayHeight) * 0.45);
     enemy.isBoss = isBoss;
+    enemy.isDead = false;
+    enemy.baseTint = isBoss ? 0xff00ff : 0xffffff;
+    enemy.setTint(enemy.baseTint);
 
-    if (isBoss) {
-      enemy.setTint(0xff00ff);
+    if (enemy.behavior === 'shield') {
+      enemy.shieldArc = this.add.graphics();
     }
 
     this.enemies.push(enemy);
   }
 
   private updateEnemies(dt: number): void {
-    for (const enemy of this.enemies) {
-      enemy.behaviorTimer += dt;
+    const bounds = { width: this.cameras.main.width, height: this.cameras.main.height };
 
-      const angle = Phaser.Math.Angle.Between(enemy.x, enemy.y, this.player.x, this.player.y);
+    for (const enemy of [...this.enemies]) {
+      if (enemy.isDead) continue;
 
-      switch (enemy.behavior) {
-        case 'chase':
-          enemy.x += Math.cos(angle) * enemy.speed * dt;
-          enemy.y += Math.sin(angle) * enemy.speed * dt;
+      const slowed = this.stats.enemySlowRadius > 0 &&
+        Phaser.Math.Distance.Between(enemy.x, enemy.y, this.player.x, this.player.y) < this.stats.enemySlowRadius;
+      const action = stepEnemy(enemy, this.player, dt, bounds, slowed ? this.stats.enemySlowFactor : 1);
+      enemy.rotation = enemy.facing - Math.PI / 2;
+
+      if (enemy.behavior === 'support') this.healNearbyEnemies(enemy, dt);
+      if (enemy.shieldArc) this.drawEnemyShield(enemy);
+
+      switch (action) {
+        case 'shoot':
+          this.fireEnemyProjectile(enemy);
           break;
-
-        case 'dash':
-          if (!enemy.dashTarget || enemy.behaviorTimer > 2) {
-            enemy.dashTarget = { x: this.player.x, y: this.player.y };
-            enemy.behaviorTimer = 0;
-          }
-          const dashDist = Phaser.Math.Distance.Between(enemy.x, enemy.y, enemy.dashTarget.x, enemy.dashTarget.y);
-          if (dashDist > 10) {
-            const dashAngle = Phaser.Math.Angle.Between(enemy.x, enemy.y, enemy.dashTarget.x, enemy.dashTarget.y);
-            enemy.x += Math.cos(dashAngle) * enemy.speed * 3 * dt;
-            enemy.y += Math.sin(dashAngle) * enemy.speed * 3 * dt;
-          }
+        case 'teleported':
+          enemy.setAlpha(0);
+          this.tweens.add({ targets: enemy, alpha: 1, duration: 200 });
           break;
-
-        case 'circle':
-          const dist = Phaser.Math.Distance.Between(enemy.x, enemy.y, this.player.x, this.player.y);
-          if (dist > 250) {
-            enemy.x += Math.cos(angle) * enemy.speed * dt;
-            enemy.y += Math.sin(angle) * enemy.speed * dt;
-          } else {
-            const circleAngle = Phaser.Math.Angle.Between(this.player.x, this.player.y, enemy.x, enemy.y);
-            const newAngle = circleAngle + enemy.speed * 0.01 * dt;
-            enemy.x = this.player.x + Math.cos(newAngle) * 200;
-            enemy.y = this.player.y + Math.sin(newAngle) * 200;
-          }
-          break;
-
-        case 'ranged':
-          const rangeDist = Phaser.Math.Distance.Between(enemy.x, enemy.y, this.player.x, this.player.y);
-          if (rangeDist < 250) {
-            enemy.x -= Math.cos(angle) * enemy.speed * dt;
-            enemy.y -= Math.sin(angle) * enemy.speed * dt;
-          } else if (rangeDist > 350) {
-            enemy.x += Math.cos(angle) * enemy.speed * dt;
-            enemy.y += Math.sin(angle) * enemy.speed * dt;
-          }
-          if (enemy.behaviorTimer > 2) {
-            enemy.behaviorTimer = 0;
-            this.fireEnemyProjectile(enemy);
-          }
+        case 'detonate':
+          // Blew itself up: no kill credit, only the explosion
+          this.removeEnemy(enemy);
+          this.explodeEnemy(enemy.x, enemy.y, enemy.damage);
           break;
       }
+    }
+  }
 
-      enemy.rotation = angle - Math.PI / 2;
+  private healNearbyEnemies(healer: Enemy, dt: number): void {
+    for (const ally of this.enemies) {
+      if (ally === healer || ally.isDead) continue;
+      if (Phaser.Math.Distance.Between(healer.x, healer.y, ally.x, ally.y) <= HEAL_RADIUS) {
+        ally.hp = Math.min(ally.maxHp, ally.hp + HEAL_PER_SECOND * dt);
+      }
+    }
+  }
+
+  private drawEnemyShield(enemy: Enemy): void {
+    enemy.shieldArc!
+      .clear()
+      .lineStyle(4, 0x66ccff, 0.9)
+      .beginPath()
+      .arc(enemy.x, enemy.y, enemy.hitRadius + 12, enemy.facing - SHIELD_HALF_ARC, enemy.facing + SHIELD_HALF_ARC)
+      .strokePath();
+  }
+
+  /** Exploder blast: hurts the player when close enough. */
+  private explodeEnemy(x: number, y: number, contactDamage: number): void {
+    this.showBlast(x, y, EXPLOSION_RADIUS, 0xff6600);
+    if (!this.isInvincible &&
+        Phaser.Math.Distance.Between(x, y, this.player.x, this.player.y) <= EXPLOSION_RADIUS) {
+      this.damagePlayer(contactDamage);
+    }
+  }
+
+  private showBlast(x: number, y: number, radius: number, color: number): void {
+    const blast = this.add.circle(x, y, radius, color, 0.35).setStrokeStyle(3, color, 0.9).setDepth(8).setScale(0.3);
+    this.tweens.add({
+      targets: blast,
+      scale: 1,
+      alpha: 0,
+      duration: 250,
+      onComplete: () => blast.destroy(),
+    });
+  }
+
+  /** Explosive Rounds: half damage to everything around the enemy that was hit. */
+  private explodeProjectile(proj: Projectile, hit: Enemy): void {
+    const radius = this.stats.explosionRadius;
+    const { x, y } = hit;
+    this.showBlast(x, y, radius, 0xffaa00);
+    for (const enemy of [...this.enemies]) {
+      if (enemy === hit) continue;
+      if (Phaser.Math.Distance.Between(x, y, enemy.x, enemy.y) <= radius + enemy.hitRadius * 0.5) {
+        this.damageEnemy(enemy, proj.damage * 0.5, 0xffaa00);
+      }
     }
   }
 
@@ -1595,6 +1740,8 @@ export class GameScene extends Phaser.Scene {
     proj.piercing = 0;
     proj.homing = false;
     proj.isEnemy = true;
+    proj.isCritical = false;
+    proj.hitEnemies = new Set();
     proj.setScale(0.5);
     proj.setTint(0xff0000);
     this.projectiles.push(proj);
@@ -1649,7 +1796,7 @@ export class GameScene extends Phaser.Scene {
       orb.setScale(0.4 + Math.sin(this.time.now * 0.005) * 0.05);
 
       if (dist < 30) {
-        const xpGain = Math.round(orb.value * this.stats.xpMultiplier);
+        const xpGain = orb.value * (Math.random() < this.stats.luckyXpChance ? 2 : 1);
         this.upgradeSystem.addXp(xpGain);
         this.score += orb.value;
         this.sound.play('sfx_powerup', { volume: 0.15 });
@@ -1661,97 +1808,138 @@ export class GameScene extends Phaser.Scene {
   }
 
   private checkCollisions(): void {
-    // Player projectiles vs enemies
-    for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
-      const proj = this.projectiles[pi];
-      if (proj.isEnemy) continue;
+    this.checkProjectileHits();
+    this.projectiles = this.projectiles.filter((proj) => proj.active);
 
-      for (let ei = this.enemies.length - 1; ei >= 0; ei--) {
-        const enemy = this.enemies[ei];
-        const dist = Phaser.Math.Distance.Between(proj.x, proj.y, enemy.x, enemy.y);
+    if (this.isInvincible) return;
 
-        if (dist < 40) {
-          const damage = proj.damage;
-          const isCritical = proj.tint === 0xff0000;
-          const wasOverkill = enemy.hp > 0 && enemy.hp - damage <= -enemy.maxHp * 0.5;
-
-          enemy.hp -= damage;
-          enemy.setTint(0xffffff);
-          this.time.delayedCall(50, () => {
-            if (enemy.active) enemy.clearTint();
-          });
-          this.sound.play('sfx_hit', { volume: 0.15 });
-
-          // Show damage number with enhanced effects
-          if (wasOverkill && enemy.hp <= 0) {
-            this.damageNumbers.showOverkill(enemy.x, enemy.y, damage, ei);
-          } else {
-            this.damageNumbers.showDamage(enemy.x, enemy.y, damage, isCritical, ei);
-          }
-
-          if (enemy.hp <= 0) {
-            this.killEnemy(enemy, ei);
-          }
-
-          if (proj.piercing > 0) {
-            proj.piercing--;
-          } else {
-            proj.destroy();
-            this.projectiles.splice(pi, 1);
-            break;
-          }
-        }
+    // Enemy projectiles vs player
+    for (const proj of this.projectiles) {
+      if (!proj.isEnemy) continue;
+      if (this.isGameOver) return;
+      if (Phaser.Math.Distance.Between(proj.x, proj.y, this.player.x, this.player.y) < 30) {
+        this.damagePlayer(proj.damage);
+        proj.destroy();
       }
     }
+    this.projectiles = this.projectiles.filter((proj) => proj.active);
 
-    // Enemy projectiles vs player (skip if invincible)
-    if (!this.isInvincible) {
-      for (let pi = this.projectiles.length - 1; pi >= 0; pi--) {
-        const proj = this.projectiles[pi];
-        if (!proj.isEnemy) continue;
+    if (!this.isGameOver) this.checkContactDamage();
+  }
 
-        const dist = Phaser.Math.Distance.Between(proj.x, proj.y, this.player.x, this.player.y);
-        if (dist < 30) {
-          this.damagePlayer(proj.damage);
-          proj.destroy();
-          this.projectiles.splice(pi, 1);
+  private checkProjectileHits(): void {
+    for (const proj of [...this.projectiles]) {
+      if (proj.isEnemy) continue;
+
+      for (const enemy of [...this.enemies]) {
+        // Killing one enemy can chain into killing others from this snapshot
+        if (enemy.isDead || proj.hitEnemies.has(enemy.uid)) continue;
+        if (Phaser.Math.Distance.Between(proj.x, proj.y, enemy.x, enemy.y) >= enemy.hitRadius) continue;
+
+        proj.hitEnemies.add(enemy.uid);
+        const blocked = enemy.behavior === 'shield' && hitsShield(enemy.facing, proj.vx, proj.vy);
+        const damage = proj.damage * (blocked ? SHIELD_DAMAGE_FACTOR : 1);
+        this.sound.play('sfx_hit', { volume: 0.15 });
+
+        if (enemy.hp - damage <= -enemy.maxHp * 0.5) {
+          this.damageNumbers.showOverkill(enemy.x, enemy.y, damage, enemy.uid);
+        } else {
+          this.damageNumbers.showDamage(enemy.x, enemy.y, damage, proj.isCritical, enemy.uid);
         }
-      }
 
-      // Contact damage (with iframes to prevent instant death from bosses)
-      if (this.contactDamageCooldown <= 0) {
-        for (const enemy of this.enemies) {
-          const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y);
-          if (dist < 35) {
-            this.damagePlayer(enemy.damage * 0.5);
-            this.contactDamageCooldown = 0.5; // 0.5s iframes after contact
+        this.damageEnemy(enemy, damage, 0xffffff);
+        if (this.stats.explosionRadius > 0) this.explodeProjectile(proj, enemy);
 
-            // Push enemy away
-            const angle = Phaser.Math.Angle.Between(this.player.x, this.player.y, enemy.x, enemy.y);
-            enemy.x += Math.cos(angle) * 80;
-            enemy.y += Math.sin(angle) * 80;
-
-            // Knockback player away from enemy
-            const knockbackDist = enemy.isBoss ? 120 : 60;
-            const margin = 40;
-            this.player.x -= Math.cos(angle) * knockbackDist;
-            this.player.y -= Math.sin(angle) * knockbackDist;
-            this.player.x = Phaser.Math.Clamp(this.player.x, margin, this.cameras.main.width - margin);
-            this.player.y = Phaser.Math.Clamp(this.player.y, margin, this.cameras.main.height - margin);
-
-            break; // Only one contact hit per iframe window
-          }
+        if (proj.piercing > 0) {
+          proj.piercing--;
+        } else {
+          proj.destroy();
+          break;
         }
       }
     }
   }
 
-  private killEnemy(enemy: Enemy, index: number): void {
-    this.spawnXPOrb(enemy.x, enemy.y, enemy.xpValue);
-    this.createDeathEffect(enemy.x, enemy.y);
-    this.enemies.splice(index, 1);
+  /** Touching an enemy hurts, with a short immunity so bosses cannot kill instantly. */
+  private checkContactDamage(): void {
+    if (this.contactDamageCooldown > 0) return;
+
+    for (const enemy of this.enemies) {
+      const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y);
+      if (dist >= enemy.hitRadius - 5) continue;
+
+      const angle = Phaser.Math.Angle.Between(this.player.x, this.player.y, enemy.x, enemy.y);
+      this.contactDamageCooldown = 0.5;
+
+      // Push enemy away; bosses hold their ground
+      if (!enemy.isBoss) {
+        enemy.x += Math.cos(angle) * 80;
+        enemy.y += Math.sin(angle) * 80;
+      }
+
+      // Knockback player away from enemy
+      const knockbackDist = enemy.isBoss ? 120 : 60;
+      const margin = 40;
+      this.player.x = Phaser.Math.Clamp(this.player.x - Math.cos(angle) * knockbackDist, margin, this.cameras.main.width - margin);
+      this.player.y = Phaser.Math.Clamp(this.player.y - Math.sin(angle) * knockbackDist, margin, this.cameras.main.height - margin);
+
+      const damage = enemy.damage * 0.5;
+      this.damagePlayer(damage);
+      if (this.stats.thorns > 0) this.damageEnemy(enemy, damage * this.stats.thorns, 0x66ff66);
+      return; // Only one contact hit per immunity window
+    }
+  }
+
+  /** The single place where the player's side takes HP from an enemy. */
+  private damageEnemy(enemy: Enemy, amount: number, flashColor: number): void {
+    if (enemy.isDead) return;
+
+    if (this.stats.lifeSteal > 0 && !this.isGameOver) {
+      const dealt = Math.min(amount, enemy.hp);
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + dealt * this.stats.lifeSteal);
+    }
+
+    enemy.hp -= amount;
+    if (enemy.hp <= 0) {
+      this.killEnemy(enemy);
+      return;
+    }
+
+    enemy.setTint(flashColor).setTintMode(Phaser.TintModes.FILL);
+    this.time.delayedCall(60, () => {
+      if (enemy.active) enemy.setTint(enemy.baseTint).setTintMode(Phaser.TintModes.MULTIPLY);
+    });
+  }
+
+  private removeEnemy(enemy: Enemy): void {
+    enemy.isDead = true;
+    const index = this.enemies.indexOf(enemy);
+    if (index !== -1) this.enemies.splice(index, 1);
+    enemy.shieldArc?.destroy();
     enemy.destroy();
+  }
+
+  private killEnemy(enemy: Enemy): void {
+    if (enemy.isDead) return;
+    const { x, y } = enemy;
+    this.removeEnemy(enemy);
+    this.spawnXPOrb(x, y, enemy.xpValue);
+    this.createDeathEffect(x, y);
     this.kills++;
+    this.momentumBonus = Math.min(
+      this.upgradeSystem.getMomentumMaxBonus(),
+      this.momentumBonus + this.upgradeSystem.getMomentumBonusPerKill()
+    );
+
+    if (enemy.enemyId === 'splitter') {
+      const count = Phaser.Math.Between(2, 3);
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2;
+        this.spawnEnemy('splitter_mini', { x: x + Math.cos(angle) * 30, y: y + Math.sin(angle) * 30 });
+      }
+    } else if (enemy.behavior === 'explode') {
+      this.explodeEnemy(x, y, enemy.damage);
+    }
 
     // Track kill for kill streak system
     killStreakSystem.addKill();
@@ -1764,10 +1952,13 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Try to spawn a power-up (5% chance)
-    powerUpSystem.trySpawnPowerUp(enemy.x, enemy.y);
+    powerUpSystem.trySpawnPowerUp(x, y);
   }
 
   private damagePlayer(damage: number): void {
+    if (this.isGameOver || this.reviveInvulnerability > 0) return;
+    if (this.gameMode === 'practice') return;
+
     // Check if power-up invincibility is active
     if (powerUpSystem.isInvincible()) {
       // Show golden glow effect from power-up
@@ -1808,6 +1999,13 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
+    // Energy Shield upgrade: periodically blocks a whole hit
+    if (this.stats.blockCooldown > 0 && this.blockTimer <= 0) {
+      this.blockTimer = this.stats.blockCooldown;
+      this.damageNumbers.showShield(this.player.x, this.player.y, damage);
+      return;
+    }
+
     // Notify kill streak system that player took damage (resets streak)
     killStreakSystem.onPlayerDamaged();
 
@@ -1819,38 +2017,43 @@ export class GameScene extends Phaser.Scene {
     this.damageNumbers.showPlayerDamage(this.player.x, this.player.y, damage);
     this.cameras.main.shake(100, 0.01);
 
-    if (this.stats.hp <= 0) {
+    if (this.stats.hp <= 0 && !this.tryGuardianAngelRevive()) {
+      this.stats.hp = 0;
       this.gameOver();
     }
   }
 
+  private tryGuardianAngelRevive(): boolean {
+    if (!this.upgradeSystem.canGuardianAngelRevive()) return false;
+
+    this.upgradeSystem.useGuardianAngel();
+    this.stats.hp = this.stats.maxHp * this.upgradeSystem.getGuardianAngelRevivePercent();
+    this.reviveInvulnerability = this.upgradeSystem.getGuardianAngelInvulnerabilityDuration();
+    this.cameras.main.flash(300, 255, 255, 200);
+    this.showBlast(this.player.x, this.player.y, 150, 0xffffcc);
+    return true;
+  }
+
   private spawnXPOrb(x: number, y: number, value: number): void {
+    if (this.xpOrbs.length >= MAX_XP_ORBS) {
+      // Keep the XP, drop the sprite: move the oldest orb here and add to it
+      const oldest = this.xpOrbs.shift()!;
+      oldest.value += value;
+      oldest.setPosition(x, y).setTexture('xp_orb_large');
+      this.xpOrbs.push(oldest);
+      return;
+    }
+
     const orb = this.add.sprite(x, y, value > 30 ? 'xp_orb_large' : 'xp_orb') as XPOrb;
-    orb.setScale(0);
     orb.value = value;
     orb.setBlendMode(Phaser.BlendModes.ADD);
     orb.setTint(0x88ff88);
-
-    this.tweens.add({
-      targets: orb,
-      scale: 0.4,
-      duration: 200,
-      ease: 'Back.easeOut',
-    });
 
     this.xpOrbs.push(orb);
   }
 
   private createDeathEffect(x: number, y: number): void {
-    const particles = this.add.particles(x, y, 'fire', {
-      speed: { min: 50, max: 150 },
-      scale: { start: 0.4, end: 0 },
-      alpha: { start: 1, end: 0 },
-      lifespan: 400,
-      quantity: 8,
-      blendMode: Phaser.BlendModes.ADD,
-    });
-    this.time.delayedCall(500, () => particles.destroy());
+    this.deathEmitter.explode(8, x, y);
   }
 
   /**
@@ -1968,7 +2171,7 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(2500, () => this.tweens.add({ targets: [t1, t2, t3], alpha: 0, y: '-=30', duration: 500, onComplete: () => { t1.destroy(); t2.destroy(); t3.destroy(); } }));
     if (m.rewardType === KillStreakRewardType.XP_BONUS) this.upgradeSystem.addXp(m.rewardValue);
     else if (m.rewardType === KillStreakRewardType.HEAL_PERCENT) { this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + this.stats.maxHp * m.rewardValue); const hp = this.add.particles(this.player.x, this.player.y, 'star', { speed: { min: 50, max: 100 }, scale: { start: 0.4, end: 0 }, lifespan: 500, quantity: 15, blendMode: Phaser.BlendModes.ADD, tint: 0x00ff00 }); this.time.delayedCall(500, () => hp.destroy()); }
-    else if (m.rewardType === KillStreakRewardType.SCREEN_EXPLOSION) { for (let i = this.enemies.length - 1; i >= 0; i--) { const e = this.enemies[i]; e.hp -= m.rewardValue; e.setTint(0xff0000); this.time.delayedCall(100, () => { if (e.active) e.clearTint(); }); if (e.hp <= 0) this.killEnemy(e, i); } this.cameras.main.shake(500, 0.03); const ex = this.add.particles(this.player.x, this.player.y, 'fire', { speed: { min: 300, max: 600 }, scale: { start: 0.8, end: 0 }, lifespan: 800, quantity: 50, blendMode: Phaser.BlendModes.ADD, tint: [0xff0000, 0xff6600, 0xffff00] }); this.time.delayedCall(200, () => ex.destroy()); }
+    else if (m.rewardType === KillStreakRewardType.SCREEN_EXPLOSION) { for (const e of [...this.enemies]) this.damageEnemy(e, m.rewardValue, 0xff0000); this.cameras.main.shake(500, 0.03); const ex = this.add.particles(this.player.x, this.player.y, 'fire', { speed: { min: 300, max: 600 }, scale: { start: 0.8, end: 0 }, lifespan: 800, quantity: 50, blendMode: Phaser.BlendModes.ADD, tint: [0xff0000, 0xff6600, 0xffff00] }); this.time.delayedCall(200, () => ex.destroy()); }
     const mp = this.add.particles(this.player.x, this.player.y, 'star', { speed: { min: 150, max: 300 }, scale: { start: 0.5, end: 0 }, lifespan: 600, quantity: 30, blendMode: Phaser.BlendModes.ADD, tint: m.color });
     this.time.delayedCall(200, () => mp.destroy());
     this.cameras.main.shake(300, 0.015);
@@ -2099,8 +2302,8 @@ export class GameScene extends Phaser.Scene {
     this.hazardSystem.setEnemyPositionGetter(() => {
       return this.enemies
         .filter((e) => e.active)
-        .map((enemy, index) => ({
-          id: index,
+        .map((enemy) => ({
+          id: enemy.uid,
           x: enemy.x,
           y: enemy.y,
         }));
@@ -2117,14 +2320,9 @@ export class GameScene extends Phaser.Scene {
 
     // Enemy damage callback
     this.hazardSystem.setOnEnemyDamage(
-      (enemyIndex: number, damage: number, _hazardType: HazardType) => {
-        const enemy = this.enemies[enemyIndex];
-        if (enemy && enemy.active) {
-          enemy.hp -= damage;
-          if (enemy.hp <= 0) {
-            this.killEnemy(enemy, enemyIndex);
-          }
-        }
+      (uid: number, damage: number, _hazardType: HazardType) => {
+        const enemy = this.enemies.find((e) => e.uid === uid);
+        if (enemy) this.damageEnemy(enemy, damage, 0xff8800);
       }
     );
 
@@ -2168,14 +2366,7 @@ export class GameScene extends Phaser.Scene {
    * Apply ice slow effect to player.
    */
   private applyIceSlow(slowFactor: number, duration: number): void {
-    // Store base speed if not already slowed
-    if (!this.iceSlowActive) {
-      this.baseSpeed = this.stats.speed;
-    }
-
-    // Apply slow effect
-    this.stats.speed = this.baseSpeed * slowFactor;
-    this.iceSlowActive = true;
+    this.iceSlowFactor = slowFactor;
     this.iceSlowTimer = duration;
 
     // Visual feedback - slight blue tint on player
@@ -2186,14 +2377,13 @@ export class GameScene extends Phaser.Scene {
    * Update ice slow effect timer.
    */
   private updateIceSlowEffect(dt: number): void {
-    if (!this.iceSlowActive) return;
+    if (this.iceSlowFactor === 1) return;
 
     this.iceSlowTimer -= dt;
 
     if (this.iceSlowTimer <= 0) {
       // Restore normal speed
-      this.stats.speed = this.baseSpeed;
-      this.iceSlowActive = false;
+      this.iceSlowFactor = 1;
       this.iceSlowTimer = 0;
 
       // Remove blue tint
@@ -2479,11 +2669,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   private gameOver(): void {
+    if (this.isGameOver) return;
+
     // Clear all screen effects FIRST (vignette, chromatic, etc.)
     this.screenEffects.clearAll();
 
-    this.isPaused = true;
     this.isGameOver = true;
+    this.pendingLevelUps = 0;
     this.sound.play('sfx_death', { volume: 0.5 });
     this.createDeathEffect(this.player.x, this.player.y);
     this.player.setVisible(false);
@@ -2553,8 +2745,8 @@ export class GameScene extends Phaser.Scene {
     });
 
     // Use mouse click to restart instead of SPACE (since SPACE is now dash)
-    this.input.once('pointerdown', () => {
-      this.scene.restart();
+    this.time.delayedCall(RESTART_DELAY_MS, () => {
+      this.input.once('pointerdown', () => this.scene.restart());
     });
   }
 }

@@ -395,8 +395,8 @@ export class UIManager implements IUIManager {
 
     // Get color based on type
     let bgColor: number = UIColors.PANEL_BG;
-    let borderColor: number = UIColors.BORDER;
-    let iconText = 'i';
+    let borderColor: number;
+    let iconText: string;
 
     switch (type) {
       case NotificationType.Success:

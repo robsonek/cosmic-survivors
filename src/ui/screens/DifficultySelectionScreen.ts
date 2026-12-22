@@ -328,7 +328,7 @@ export class DifficultySelectionScreen {
     };
   }
 
-  private createStatsText(config: DifficultyConfig, isLocked: boolean): string {
+  private createStatsText(config: DifficultyConfig, _isLocked: boolean): string {
     const m = config.multipliers;
     const lines: string[] = [];
 

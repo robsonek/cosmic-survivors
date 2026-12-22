@@ -242,7 +242,7 @@ export class SaveSystem implements ISaveSystem {
       return btoa(encodeURIComponent(json));
     } catch (error) {
       console.error('Failed to export save:', error);
-      throw new Error('Failed to export save data');
+      throw new Error('Failed to export save data', { cause: error });
     }
   }
 

@@ -374,7 +374,7 @@ export class UpgradeSystem {
                 currentLevel: 0,
                 category: UpgradeCategory.SPECIAL,
                 rarity: UpgradeRarity.EPIC,
-                effect: (ctx, level) => {
+                effect: (_ctx, _level) => {
                     // This effect would be applied in combat system
                     // Here we just track the level for reference
                 }
@@ -388,7 +388,7 @@ export class UpgradeSystem {
                 currentLevel: 0,
                 category: UpgradeCategory.SPECIAL,
                 rarity: UpgradeRarity.LEGENDARY,
-                effect: (ctx, level) => {
+                effect: (_ctx, _level) => {
                     // Explosion radius scales with level
                     // Applied in projectile collision system
                 }
@@ -402,7 +402,7 @@ export class UpgradeSystem {
                 currentLevel: 0,
                 category: UpgradeCategory.SPECIAL,
                 rarity: UpgradeRarity.LEGENDARY,
-                effect: (ctx, level) => {
+                effect: (_ctx, _level) => {
                     // Applied to enemies in range
                     // Slow amount: 20% * level
                 }
@@ -416,7 +416,7 @@ export class UpgradeSystem {
                 currentLevel: 0,
                 category: UpgradeCategory.UTILITY,
                 rarity: UpgradeRarity.UNCOMMON,
-                effect: (ctx, level) => {
+                effect: (_ctx, _level) => {
                     // Applied when collecting XP orbs
                     // Multiplier: 1 + (0.15 * level)
                 }
@@ -503,7 +503,7 @@ export class UpgradeSystem {
                 currentLevel: 0,
                 category: UpgradeCategory.DEFENSE,
                 rarity: UpgradeRarity.EPIC,
-                effect: (ctx, level) => {
+                effect: (ctx, _level) => {
                     // Level 1: 25% HP, Level 2: 35% HP, Level 3: 45% HP, Level 4: 55% HP, Level 5: 65% HP
                     // Each level also adds invulnerability time after revive
                     if (!ctx.playerStats.guardianAngelUsed) {

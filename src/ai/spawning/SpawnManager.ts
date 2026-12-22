@@ -11,7 +11,7 @@ import { SpawnPosition, SpawnFormation } from '../../shared/interfaces/IAI';
 import { EnemyFactory } from '../../entities/EnemyFactory';
 import { EnemyRegistry } from '../definitions/EnemyDefinition';
 import { Position, Tags } from '../../shared/types/components';
-import { defineQuery } from 'bitecs';
+import { defineQuery } from '@ecs/bitecs';
 import { MAX_ENEMIES, ENEMY_SPAWN_MARGIN, GAME_WIDTH, GAME_HEIGHT } from '../../shared/constants/game';
 import { randomRange, randomElement, TWO_PI } from '../../shared/utils/math';
 import type { EliteSystem } from '../../systems/EliteSystem';

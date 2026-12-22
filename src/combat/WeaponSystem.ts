@@ -10,7 +10,7 @@
  * - Manual weapon firing (for networked input)
  */
 
-import { defineQuery, hasComponent } from 'bitecs';
+import { defineQuery, hasComponent } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { IEventBus } from '../shared/interfaces/IEventBus';
@@ -49,7 +49,6 @@ export class WeaponSystem implements ISystem, IWeaponSystem {
   private playerQuery!: ReturnType<typeof defineQuery>;
 
   // Query for potential targets (enemies) - reserved for future use
-  // @ts-ignore - Reserved for advanced targeting
   private enemyQuery!: ReturnType<typeof defineQuery>;
 
   constructor(

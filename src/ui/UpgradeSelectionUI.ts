@@ -19,6 +19,8 @@ import { UIFonts, UIDepth } from './UIConstants';
 // IUpgrade Interface
 // ============================================
 
+const TITLE_Y = 70;
+
 /**
  * Upgrade interface - import from UpgradeSystem when available.
  * Defined locally for standalone usage.
@@ -100,6 +102,8 @@ export class UpgradeSelectionUI implements IUIComponent {
 
   private scene: Phaser.Scene;
   private container: Phaser.GameObjects.Container;
+  /** Holds the cards; scaled down when they do not fit the screen. */
+  private cardLayer: Phaser.GameObjects.Container;
   private overlay: Phaser.GameObjects.Graphics;
   private scanlineOverlay: Phaser.GameObjects.Graphics;
   private title: Phaser.GameObjects.Text;
@@ -150,8 +154,35 @@ export class UpgradeSelectionUI implements IUIComponent {
     this.subtitle = this.createSubtitle();
     this.container.add(this.subtitle);
 
+    this.cardLayer = scene.add.container(0, 0);
+    this.container.add(this.cardLayer);
+    this.layoutCards();
+
     // Setup keyboard controls
     this.setupKeyboardControls();
+  }
+
+  /** Adapt to a new screen size, also while the selection is open. */
+  resize(screenWidth: number, screenHeight: number): void {
+    this.config.screenWidth = screenWidth;
+    this.config.screenHeight = screenHeight;
+    this.drawOverlay(this.overlay);
+    this.title.setX(screenWidth / 2);
+    this.subtitle.setX(screenWidth / 2);
+    this.layoutCards();
+  }
+
+  private layoutCards(): void {
+    const { screenWidth, screenHeight, cardWidth, cardHeight, cardGap } = this.config;
+    const compact = screenHeight < 560;
+    const top = compact ? 65 : 135;
+    this.title.setY(compact ? 25 : TITLE_Y).setScale(compact ? 0.6 : 1);
+    this.subtitle.setY(compact ? 50 : 115);
+
+    const maxCardsWidth = 3 * cardWidth + 2 * cardGap;
+    const scale = Math.min(1, (screenWidth - 20) / maxCardsWidth, (screenHeight - top - 10) / cardHeight);
+    const centerY = Math.max(screenHeight / 2 + 20, top + (cardHeight * scale) / 2);
+    this.cardLayer.setPosition(screenWidth / 2, centerY).setScale(scale);
   }
 
   // ============================================
@@ -204,6 +235,8 @@ export class UpgradeSelectionUI implements IUIComponent {
 
     // Create upgrade cards
     this.createCards(upgrades.slice(0, 3)); // Max 3 cards
+
+    this.scene.game.canvas.style.cursor = 'default';
 
     // Show container and play animations
     this.visible = true;
@@ -268,8 +301,13 @@ export class UpgradeSelectionUI implements IUIComponent {
 
   private createOverlay(): Phaser.GameObjects.Graphics {
     const graphics = this.scene.add.graphics();
+    this.drawOverlay(graphics);
+    return graphics;
+  }
 
+  private drawOverlay(graphics: Phaser.GameObjects.Graphics): void {
     const { screenWidth, screenHeight } = this.config;
+    graphics.clear();
 
     // Base dark overlay
     graphics.fillStyle(NeonColors.OVERLAY, 0.85);
@@ -283,8 +321,6 @@ export class UpgradeSelectionUI implements IUIComponent {
     graphics.fillStyle(0x000000, 0.2);
     graphics.fillRect(0, 0, 50, screenHeight);
     graphics.fillRect(screenWidth - 50, 0, 50, screenHeight);
-
-    return graphics;
   }
 
   private createScanlineOverlay(): Phaser.GameObjects.Graphics {
@@ -312,7 +348,7 @@ export class UpgradeSelectionUI implements IUIComponent {
 
     const title = this.scene.add.text(
       screenWidth / 2,
-      70,
+      TITLE_Y,
       'CHOOSE UPGRADE',
       {
         fontFamily: UIFonts.MONO,
@@ -357,14 +393,13 @@ export class UpgradeSelectionUI implements IUIComponent {
   // ============================================
 
   private createCards(upgrades: IUpgrade[]): void {
-    const { screenWidth, screenHeight, cardWidth, cardGap } = this.config;
+    const { cardWidth, cardGap } = this.config;
     const totalWidth = upgrades.length * cardWidth + (upgrades.length - 1) * cardGap;
-    const startX = (screenWidth - totalWidth) / 2;
-    const centerY = screenHeight / 2 + 20;
+    const startX = -totalWidth / 2;
 
     upgrades.forEach((upgrade, index) => {
       const x = startX + index * (cardWidth + cardGap) + cardWidth / 2;
-      const card = this.createCard(upgrade, index, x, centerY);
+      const card = this.createCard(upgrade, index, x, 0);
       this.cards.push(card);
     });
   }
@@ -374,7 +409,7 @@ export class UpgradeSelectionUI implements IUIComponent {
     const rarityColor = RarityColors[upgrade.rarity || 'common'] || NeonColors.CYAN;
 
     const cardContainer = this.scene.add.container(x, y);
-    this.container.add(cardContainer);
+    this.cardLayer.add(cardContainer);
 
     // Glow layer (behind card)
     const glowGraphics = this.scene.add.graphics();
@@ -875,11 +910,12 @@ export class UpgradeSelectionUI implements IUIComponent {
 
     // Title animation
     this.title.setAlpha(0);
-    this.title.setY(this.title.y - 30);
+    const titleY = this.config.screenHeight < 560 ? 25 : TITLE_Y;
+    this.title.setY(titleY - 30);
     this.scene.tweens.add({
       targets: this.title,
       alpha: 1,
-      y: this.title.y + 30,
+      y: titleY,
       duration: animationDuration,
       ease: 'Back.easeOut',
     });
@@ -1018,7 +1054,8 @@ export class UpgradeSelectionUI implements IUIComponent {
     });
     this.cards = [];
     this.hoveredIndex = -1;
-    this.scene.game.canvas.style.cursor = 'default';
+    // Give the cursor back to the scene, which hides it during play
+    this.scene.game.canvas.style.cursor = this.scene.input.manager.defaultCursor;
   }
 }
 

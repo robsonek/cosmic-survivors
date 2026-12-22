@@ -7,7 +7,7 @@
  * Types: f32 (Float32Array), f64, i8, i16, i32, ui8, ui16, ui32
  */
 
-import { Types, defineComponent } from 'bitecs';
+import { Types, defineComponent } from '@ecs/bitecs';
 
 // ============================================
 // Transform Components

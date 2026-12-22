@@ -5,7 +5,7 @@
  * enemy definitions.
  */
 
-import { addComponent } from 'bitecs';
+import { addComponent } from '@ecs/bitecs';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { IEnemyDefinition } from '../ai/definitions/EnemyDefinition';
 import { EnemyRegistry } from '../ai/definitions/EnemyDefinition';

@@ -8,7 +8,7 @@ Battle endless waves of cosmic enemies, build devastating weapon combinations, u
 
 ![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue.svg)
-![Phaser 4](https://img.shields.io/badge/Phaser-4.0--beta-purple.svg)
+![Phaser 4](https://img.shields.io/badge/Phaser-4.3-purple.svg)
 
 ---
 
@@ -34,7 +34,7 @@ Battle endless waves of cosmic enemies, build devastating weapon combinations, u
 
 | Layer | Technology |
 |-------|-----------|
-| Engine | [Phaser 4](https://phaser.io/) (beta) |
+| Engine | [Phaser 4](https://phaser.io/) |
 | ECS | [bitECS](https://github.com/NateTheGreatt/bitECS) |
 | Language | TypeScript (strict mode) |
 | Build | Vite 8 |

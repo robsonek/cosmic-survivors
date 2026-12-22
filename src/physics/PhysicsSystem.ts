@@ -5,7 +5,7 @@
  * queries like raycasting, point queries, and overlap tests.
  */
 
-import { hasComponent } from 'bitecs';
+import { hasComponent } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { IPhysicsSystem, ISpatialHash, ICollision, IRaycastHit } from '../shared/interfaces/IPhysics';
@@ -293,11 +293,10 @@ export class PhysicsSystem implements ISystem, IPhysicsSystem {
       let t2 = (maxX - startX) * invDirX;
 
       let n1x = -1;
-      let n2x = 1;
 
       if (t1 > t2) {
         [t1, t2] = [t2, t1];
-        [n1x, n2x] = [n2x, n1x];
+        n1x = 1;
       }
 
       if (t1 > tMin) {
@@ -325,11 +324,10 @@ export class PhysicsSystem implements ISystem, IPhysicsSystem {
       let t2 = (maxY - startY) * invDirY;
 
       let n1y = -1;
-      let n2y = 1;
 
       if (t1 > t2) {
         [t1, t2] = [t2, t1];
-        [n1y, n2y] = [n2y, n1y];
+        n1y = 1;
       }
 
       if (t1 > tMin) {
@@ -371,7 +369,7 @@ export class PhysicsSystem implements ISystem, IPhysicsSystem {
     const candidates = this.spatialHash.queryRadius(x, y, 1);
 
     for (const entity of candidates) {
-      let entityLayer = 0;
+      let entityLayer: number;
 
       if (hasComponent(rawWorld as Parameters<typeof hasComponent>[0], CircleCollider, entity)) {
         entityLayer = CircleCollider.layer[entity];
@@ -415,7 +413,7 @@ export class PhysicsSystem implements ISystem, IPhysicsSystem {
     const candidates = this.spatialHash.queryRadius(x, y, radius);
 
     for (const entity of candidates) {
-      let entityLayer = 0;
+      let entityLayer: number;
 
       if (hasComponent(rawWorld as Parameters<typeof hasComponent>[0], CircleCollider, entity)) {
         entityLayer = CircleCollider.layer[entity];

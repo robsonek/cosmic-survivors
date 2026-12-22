@@ -235,6 +235,10 @@ export class PowerUpSystem {
   /**
    * Destroy the HUD.
    */
+  setHUDPosition(x: number, y: number): void {
+    this.hudContainer?.setPosition(x, y);
+  }
+
   private destroyHUD(): void {
     if (this.hudContainer) {
       this.hudContainer.destroy();
@@ -404,7 +408,7 @@ export class PowerUpSystem {
         }
         break;
 
-      case 'pulse': // Green pulse for Magnet
+      case 'pulse': { // Green pulse for Magnet
         const pulseRadius = 60 + Math.sin(time * 6) * 20;
         graphics.lineStyle(2, definition.color, alpha);
         graphics.strokeCircle(x, y, pulseRadius);
@@ -412,6 +416,7 @@ export class PowerUpSystem {
         graphics.strokeCircle(x, y, pulseRadius * 0.7);
         graphics.strokeCircle(x, y, pulseRadius * 1.3);
         break;
+      }
 
       case 'sparks': // Purple sparks for Multi-Shot
         for (let i = 0; i < 6; i++) {

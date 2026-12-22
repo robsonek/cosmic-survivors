@@ -10,7 +10,7 @@
  * Implements ISystem interface for bitECS integration.
  */
 
-import { defineQuery } from 'bitecs';
+import { defineQuery } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { IEventBus } from '../shared/interfaces/IEventBus';

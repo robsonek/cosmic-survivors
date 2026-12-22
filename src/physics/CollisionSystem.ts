@@ -6,7 +6,7 @@
  * Generates collision events and tracks trigger states.
  */
 
-import { defineQuery, enterQuery, exitQuery, hasComponent } from 'bitecs';
+import { defineQuery, enterQuery, exitQuery, hasComponent } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { ICollision } from '../shared/interfaces/IPhysics';
@@ -302,8 +302,8 @@ export class CollisionSystem implements ISystem {
     const overlap = combinedRadius - dist;
 
     // Calculate normal (A to B)
-    let normalX = 0;
-    let normalY = 0;
+    let normalX: number;
+    let normalY: number;
     if (dist > 0.0001) {
       normalX = dx / dist;
       normalY = dy / dist;
@@ -357,8 +357,8 @@ export class CollisionSystem implements ISystem {
     const overlap = radius - dist;
 
     // Calculate normal
-    let normalX = 0;
-    let normalY = 0;
+    let normalX: number;
+    let normalY: number;
     if (dist > 0.0001) {
       normalX = dx / dist;
       normalY = dy / dist;
@@ -420,8 +420,8 @@ export class CollisionSystem implements ISystem {
     }
 
     // Use minimum overlap axis
-    let normalX = 0;
-    let normalY = 0;
+    let normalX: number;
+    let normalY: number;
     let overlap: number;
 
     if (overlapX < overlapY) {

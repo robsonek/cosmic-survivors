@@ -145,7 +145,7 @@ export class StatsTracker {
   /**
    * Record enemy kill.
    */
-  private recordKill(event: EntityKilledEvent): void {
+  private recordKill(_event: EntityKilledEvent): void {
     this._totalKills++;
 
     // Update combo

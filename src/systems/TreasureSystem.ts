@@ -480,7 +480,7 @@ export class TreasureSystem {
         reward.value = Math.floor(this.baseHealAmount * config.healMultiplier);
         break;
 
-      case RewardType.POWER_UP:
+      case RewardType.POWER_UP: {
         // Select a random power-up from available chest power-ups
         const randomKey = CHEST_POWER_UP_KEYS[Math.floor(Math.random() * CHEST_POWER_UP_KEYS.length)];
         const powerUpConfig = CHEST_POWER_UP_CONFIGS[randomKey];
@@ -488,6 +488,7 @@ export class TreasureSystem {
         reward.duration = config.powerUpDuration;
         reward.value = 1; // Value is handled by PowerUpSystem
         break;
+      }
 
       case RewardType.WEAPON_UPGRADE:
         reward.value = 1; // One weapon level upgrade

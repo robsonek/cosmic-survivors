@@ -804,7 +804,7 @@ export class StatsScreen implements IUIComponent {
     lineGraphics.lineStyle(3, UIColors.TEXT_CRITICAL, 1);
 
     const points: { x: number; y: number }[] = [];
-    stats.dpsHistory.forEach((point, index) => {
+    stats.dpsHistory.forEach((point, _index) => {
       const x = plotX + (point.time / maxTime) * plotWidth;
       const y = plotY + plotHeight - (point.dps / maxDPS) * plotHeight;
       points.push({ x, y });

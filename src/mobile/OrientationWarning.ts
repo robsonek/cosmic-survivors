@@ -8,7 +8,7 @@ export class OrientationWarning {
   private boundCheck: () => void;
   private boundOrientationCheck: () => void;
 
-  constructor() {
+  constructor(private readonly onChange?: (isPortrait: boolean) => void) {
     this.boundCheck = () => this.check();
     this.boundOrientationCheck = () => {
       setTimeout(() => this.check(), 100);
@@ -49,6 +49,7 @@ export class OrientationWarning {
   private check(): void {
     const isPortrait = window.innerHeight > window.innerWidth;
     this.overlay.style.display = isPortrait ? 'flex' : 'none';
+    this.onChange?.(isPortrait);
   }
 
   destroy(): void {

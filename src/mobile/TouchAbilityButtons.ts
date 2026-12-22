@@ -181,6 +181,15 @@ export class TouchAbilityButtons {
     g.strokeCircle(cx, cy, r);
   }
 
+  layout(width: number, height: number): void {
+    for (const btn of this.buttons) {
+      btn.centerX = width - 110 + btn.config.offsetX;
+      btn.centerY = height - 140 + btn.config.offsetY;
+      btn.label.setPosition(btn.centerX, btn.centerY);
+    }
+    this.drawAll();
+  }
+
   destroy(): void {
     for (const btn of this.buttons) {
       btn.graphics.destroy();
