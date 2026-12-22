@@ -39,7 +39,9 @@ import {
 import { difficultySystem, DifficultyMode } from '../systems/DifficultySystem';
 import { getBotOptions, getGameMode } from '../shared/utils/urlParams';
 import { NeonBackground } from '../visuals/NeonBackground';
-import { GLOW_KEY, SHIP_SIZE, SHIP_SPRITE_SCALE, createGlowTexture, createShipTextures } from '../visuals/NeonShips';
+import { createEffectTextures } from '../visuals/NeonEffects';
+import { Toasts } from '../visuals/Toasts';
+import { SHIP_SIZE, SHIP_SPECS, SHIP_SPRITE_SCALE, createShipTextures } from '../visuals/NeonShips';
 import { decideBotMove, type BotDecision } from '../systems/BotPlayer';
 import { isMobile, MobileInputAdapter } from '../mobile';
 import { BASE_PLAYER_STATS, computePlayerStats } from '../systems/PlayerStats';
@@ -204,6 +206,7 @@ export class GameScene extends Phaser.Scene {
   private hpBar!: Phaser.GameObjects.Graphics;
   private xpBar!: Phaser.GameObjects.Graphics;
   private thruster!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private toasts!: Toasts;
   private lastPlayerPos = { x: 0, y: 0 };
   private deathEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private background!: NeonBackground;
@@ -250,13 +253,6 @@ export class GameScene extends Phaser.Scene {
   private readonly handleComboEventBound = (event: IComboEvent): void => this.handleComboEvent(event);
 
   preload(): void {
-    this.load.image('projectile_laser', 'assets/sprites/projectiles/laserBlue01.png');
-    this.load.image('laser_green', 'assets/sprites/projectiles/laserGreen11.png');
-    this.load.image('laser_red', 'assets/sprites/projectiles/laserRed01.png');
-    this.load.image('xp_orb', 'assets/sprites/powerupGreen.png');
-    this.load.image('xp_orb_large', 'assets/sprites/powerupBlue.png');
-    this.load.image('star', 'assets/particles/star1.png');
-    this.load.image('fire', 'assets/particles/fire08.png');
     this.load.audio('sfx_laser', 'assets/audio/sfx_laser1.ogg');
     this.load.audio('sfx_hit', 'assets/audio/sfx_zap.ogg');
     this.load.audio('sfx_powerup', 'assets/audio/sfx_shieldUp.ogg');
@@ -342,6 +338,9 @@ export class GameScene extends Phaser.Scene {
     this.contactDamageCooldown = 0;
 
     this.background = new NeonBackground(this, this.cameras.main.width, this.cameras.main.height);
+    createEffectTextures(this);
+    this.toasts = new Toasts(this);
+    powerUpSystem.setNotifier((title, text, color) => this.toasts.show(title, text, color));
     createShipTextures(this, [
       { key: 'player', scale: PLAYER_SCALE, facesDown: false },
       ...Object.values(ENEMY_TYPES).map((type) => ({ key: type.texture, scale: Math.max(MIN_SHIP_SCALE, type.scale), facesDown: true })),
@@ -352,10 +351,10 @@ export class GameScene extends Phaser.Scene {
 
     // Shared by all deaths, so killing a crowd does not create an emitter per enemy
     this.deathEmitter = this.add.particles(0, 0, 'fire', {
-      speed: { min: 50, max: 150 },
-      scale: { start: 0.4, end: 0 },
-      alpha: { start: 1, end: 0 },
-      lifespan: 400,
+      speed: { min: 110, max: 260 },
+      scale: { start: 0.32, end: 0 },
+      alpha: { start: 0.7, end: 0 },
+      lifespan: { min: 200, max: 500 },
       blendMode: Phaser.BlendModes.ADD,
       emitting: false,
     });
@@ -787,8 +786,7 @@ export class GameScene extends Phaser.Scene {
 
   private createThruster(): void {
     this.lastPlayerPos = { x: this.player.x, y: this.player.y };
-    createGlowTexture(this);
-    this.thruster = this.add.particles(0, 0, GLOW_KEY, {
+    this.thruster = this.add.particles(0, 0, 'fire', {
       lifespan: 280,
       frequency: 12,
       quantity: 2,
@@ -1639,12 +1637,12 @@ export class GameScene extends Phaser.Scene {
       proj.isEnemy = false;
       proj.hitEnemies = new Set();
       proj.isCritical = Math.random() < this.stats.critChance;
-      proj.setScale(0.6);
+      proj.setScale(0.5);
       proj.setBlendMode(Phaser.BlendModes.ADD);
 
       if (proj.isCritical) {
         proj.damage *= 2;
-        proj.setTint(0xff0000);
+        proj.setTexture('projectile_crit');
       }
 
       this.projectiles.push(proj);
@@ -1773,7 +1771,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showBlast(x: number, y: number, radius: number, color: number): void {
-    const blast = this.add.circle(x, y, radius, color, 0.35).setStrokeStyle(3, color, 0.9).setDepth(8).setScale(0.3);
+    const blast = this.add.circle(x, y, radius, color, 0.12).setStrokeStyle(3, color, 0.9).setBlendMode(Phaser.BlendModes.ADD).setDepth(8).setScale(0.3);
     this.tweens.add({
       targets: blast,
       scale: 1,
@@ -1798,7 +1796,7 @@ export class GameScene extends Phaser.Scene {
 
   private fireEnemyProjectile(enemy: Enemy): void {
     const angle = Phaser.Math.Angle.Between(enemy.x, enemy.y, this.player.x, this.player.y);
-    const proj = this.add.sprite(enemy.x, enemy.y, 'laser_red') as Projectile;
+    const proj = this.add.sprite(enemy.x, enemy.y, 'projectile_enemy') as Projectile;
     proj.rotation = angle + Math.PI / 2;
     proj.vx = Math.cos(angle) * 200;
     proj.vy = Math.sin(angle) * 200;
@@ -1809,8 +1807,8 @@ export class GameScene extends Phaser.Scene {
     proj.isEnemy = true;
     proj.isCritical = false;
     proj.hitEnemies = new Set();
-    proj.setScale(0.5);
-    proj.setTint(0xff0000);
+    proj.setScale(0.6);
+    proj.setBlendMode(Phaser.BlendModes.ADD);
     this.projectiles.push(proj);
   }
 
@@ -1860,7 +1858,7 @@ export class GameScene extends Phaser.Scene {
         orb.y += Math.sin(angle) * speed * dt;
       }
 
-      orb.setScale(0.4 + Math.sin(this.time.now * 0.005) * 0.05);
+      orb.setScale(0.6 + Math.sin(this.time.now * 0.005 + orb.x) * 0.06);
 
       if (dist < 30) {
         const xpGain = orb.value * (Math.random() < this.stats.luckyXpChance ? 2 : 1);
@@ -1989,9 +1987,11 @@ export class GameScene extends Phaser.Scene {
   private killEnemy(enemy: Enemy): void {
     if (enemy.isDead) return;
     const { x, y } = enemy;
+    const textureKey = enemy.texture.key;
     this.removeEnemy(enemy);
     this.spawnXPOrb(x, y, enemy.xpValue);
-    this.createDeathEffect(x, y);
+    const color = SHIP_SPECS[textureKey]?.color ?? 0xffffff;
+    this.createDeathEffect(x, y, color, Math.max(1, enemy.hitRadius / 40));
     this.kills++;
     this.momentumBonus = Math.min(
       this.upgradeSystem.getMomentumMaxBonus(),
@@ -2114,13 +2114,14 @@ export class GameScene extends Phaser.Scene {
     const orb = this.add.sprite(x, y, value > 30 ? 'xp_orb_large' : 'xp_orb') as XPOrb;
     orb.value = value;
     orb.setBlendMode(Phaser.BlendModes.ADD);
-    orb.setTint(0x88ff88);
 
     this.xpOrbs.push(orb);
   }
 
-  private createDeathEffect(x: number, y: number): void {
-    this.deathEmitter.explode(8, x, y);
+  private createDeathEffect(x: number, y: number, color = 0x00f0ff, size = 1): void {
+    this.deathEmitter.particleTint = color;
+    this.deathEmitter.explode(Math.min(40, Math.round(12 * size)), x, y);
+    this.showBlast(x, y, 45 * size, color);
   }
 
   /**
@@ -2132,34 +2133,6 @@ export class GameScene extends Phaser.Scene {
 
     // Camera flash effect
     this.cameras.main.flash(300, 255, 255, 255, false);
-
-    // Create announcement text
-    const colorHex = `#${threshold.color.toString(16).padStart(6, '0')}`;
-    const titleText = this.add.text(
-      this.cameras.main.centerX,
-      this.cameras.main.centerY - 80,
-      'POWER SPIKE!',
-      {
-        fontFamily: 'monospace',
-        fontSize: '32px',
-        color: colorHex,
-        stroke: '#000000',
-        strokeThickness: 4,
-      }
-    ).setOrigin(0.5).setDepth(200).setAlpha(0);
-
-    const nameText = this.add.text(
-      this.cameras.main.centerX,
-      this.cameras.main.centerY - 40,
-      threshold.name.toUpperCase(),
-      {
-        fontFamily: 'monospace',
-        fontSize: '48px',
-        color: colorHex,
-        stroke: '#000000',
-        strokeThickness: 6,
-      }
-    ).setOrigin(0.5).setDepth(200).setAlpha(0);
 
     // Build bonus description
     const bonuses: string[] = [];
@@ -2173,42 +2146,7 @@ export class GameScene extends Phaser.Scene {
       bonuses.push(`Fire Rate +${Math.round(threshold.fireRateBonus * 100)}%`);
     }
 
-    const bonusText = this.add.text(
-      this.cameras.main.centerX,
-      this.cameras.main.centerY + 10,
-      bonuses.join(' | '),
-      {
-        fontFamily: 'monospace',
-        fontSize: '18px',
-        color: '#ffffff',
-        stroke: '#000000',
-        strokeThickness: 2,
-      }
-    ).setOrigin(0.5).setDepth(200).setAlpha(0);
-
-    // Animate text in
-    this.tweens.add({
-      targets: [titleText, nameText, bonusText],
-      alpha: 1,
-      scale: { from: 0.5, to: 1 },
-      duration: 300,
-      ease: 'Back.easeOut',
-    });
-
-    // Animate text out after delay
-    this.time.delayedCall(2000, () => {
-      this.tweens.add({
-        targets: [titleText, nameText, bonusText],
-        alpha: 0,
-        y: '-=30',
-        duration: 500,
-        onComplete: () => {
-          titleText.destroy();
-          nameText.destroy();
-          bonusText.destroy();
-        }
-      });
-    });
+    this.toasts.show(`POWER SPIKE: ${threshold.name.toUpperCase()}`, bonuses.join(' | '), threshold.color);
 
     // Particle burst around player
     const particles = this.add.particles(this.player.x, this.player.y, 'star', {
@@ -2228,14 +2166,9 @@ export class GameScene extends Phaser.Scene {
 
   private onKillStreakMilestone(event: IKillStreakEvent): void {
     const m = event.milestone;
-    const hex = `#${m.color.toString(16).padStart(6, '0')}`;
     this.sound.play(m.soundKey, { volume: 0.7 });
     this.cameras.main.flash(300, (m.color >> 16) & 0xff, (m.color >> 8) & 0xff, m.color & 0xff, false);
-    const t1 = this.add.text(this.cameras.main.centerX, this.cameras.main.centerY - 60, m.name, { fontFamily: 'monospace', fontSize: '48px', color: hex, stroke: '#000000', strokeThickness: 6 }).setOrigin(0.5).setDepth(200).setAlpha(0);
-    const t2 = this.add.text(this.cameras.main.centerX, this.cameras.main.centerY, m.description, { fontFamily: 'monospace', fontSize: '24px', color: '#ffffff', stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(200).setAlpha(0);
-    const t3 = this.add.text(this.cameras.main.centerX, this.cameras.main.centerY + 40, `${event.currentStreak} KILL STREAK!`, { fontFamily: 'monospace', fontSize: '18px', color: '#ffaa00', stroke: '#000000', strokeThickness: 2 }).setOrigin(0.5).setDepth(200).setAlpha(0);
-    this.tweens.add({ targets: [t1, t2, t3], alpha: 1, scale: { from: 0.5, to: 1 }, duration: 300, ease: 'Back.easeOut' });
-    this.time.delayedCall(2500, () => this.tweens.add({ targets: [t1, t2, t3], alpha: 0, y: '-=30', duration: 500, onComplete: () => { t1.destroy(); t2.destroy(); t3.destroy(); } }));
+    this.toasts.show(`${m.name} - ${event.currentStreak} KILLS`, m.description, m.color);
     if (m.rewardType === KillStreakRewardType.XP_BONUS) this.upgradeSystem.addXp(m.rewardValue);
     else if (m.rewardType === KillStreakRewardType.HEAL_PERCENT) { this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + this.stats.maxHp * m.rewardValue); const hp = this.add.particles(this.player.x, this.player.y, 'star', { speed: { min: 50, max: 100 }, scale: { start: 0.4, end: 0 }, lifespan: 500, quantity: 15, blendMode: Phaser.BlendModes.ADD, tint: 0x00ff00 }); this.time.delayedCall(500, () => hp.destroy()); }
     else if (m.rewardType === KillStreakRewardType.SCREEN_EXPLOSION) { for (const e of [...this.enemies]) this.damageEnemy(e, m.rewardValue, 0xff0000); this.cameras.main.shake(500, 0.03); const ex = this.add.particles(this.player.x, this.player.y, 'fire', { speed: { min: 300, max: 600 }, scale: { start: 0.8, end: 0 }, lifespan: 800, quantity: 50, blendMode: Phaser.BlendModes.ADD, tint: [0xff0000, 0xff6600, 0xffff00] }); this.time.delayedCall(200, () => ex.destroy()); }
@@ -2246,9 +2179,7 @@ export class GameScene extends Phaser.Scene {
 
   private onKillStreakReset(finalStreak: number): void {
     if (finalStreak >= 5) {
-      const t = this.add.text(this.cameras.main.centerX, this.cameras.main.centerY - 30, `STREAK ENDED: ${finalStreak} KILLS`, { fontFamily: 'monospace', fontSize: '24px', color: '#ff4444', stroke: '#000000', strokeThickness: 3 }).setOrigin(0.5).setDepth(200).setAlpha(0);
-      this.tweens.add({ targets: t, alpha: 1, duration: 200 });
-      this.time.delayedCall(1500, () => this.tweens.add({ targets: t, alpha: 0, y: '-=20', duration: 400, onComplete: () => t.destroy() }));
+      this.toasts.show('STREAK ENDED', `${finalStreak} KILLS`, 0xff4444, true);
     }
   }
 
@@ -2597,7 +2528,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Show announcement
-    this.showComboAnnouncement(milestone.announcement, milestone.flashColor, count);
+    this.toasts.show(milestone.announcement, `${count}x COMBO!`, milestone.flashColor);
 
     // Particle burst
     const particles = this.add.particles(this.player.x, this.player.y, 'star', {
@@ -2623,116 +2554,8 @@ export class GameScene extends Phaser.Scene {
   private onComboExpire(finalCount: number, totalXPBonus: number): void {
     // Only show result for meaningful combos
     if (finalCount >= 5) {
-      this.showComboResult(finalCount, totalXPBonus);
+      this.toasts.show(`COMBO ENDED: ${finalCount} KILLS`, `+${totalXPBonus} BONUS XP`, 0xaaaaaa, true);
     }
-  }
-
-  /**
-   * Show combo milestone announcement
-   */
-  private showComboAnnouncement(text: string, color: number, count: number): void {
-    const colorHex = `#${color.toString(16).padStart(6, '0')}`;
-
-    const announcement = this.add.text(
-      this.cameras.main.centerX,
-      this.cameras.main.centerY - 100,
-      text,
-      {
-        fontFamily: 'monospace',
-        fontSize: '48px',
-        color: colorHex,
-        stroke: '#000000',
-        strokeThickness: 6,
-      }
-    ).setOrigin(0.5).setDepth(200).setAlpha(0).setScale(0.5);
-
-    const countText = this.add.text(
-      this.cameras.main.centerX,
-      this.cameras.main.centerY - 50,
-      `${count}x COMBO!`,
-      {
-        fontFamily: 'monospace',
-        fontSize: '24px',
-        color: '#ffffff',
-        stroke: '#000000',
-        strokeThickness: 3,
-      }
-    ).setOrigin(0.5).setDepth(200).setAlpha(0);
-
-    // Animate in
-    this.tweens.add({
-      targets: [announcement, countText],
-      alpha: 1,
-      scale: 1,
-      duration: 200,
-      ease: 'Back.easeOut',
-    });
-
-    // Animate out
-    this.time.delayedCall(1500, () => {
-      this.tweens.add({
-        targets: [announcement, countText],
-        alpha: 0,
-        y: '-=30',
-        duration: 400,
-        onComplete: () => {
-          announcement.destroy();
-          countText.destroy();
-        },
-      });
-    });
-  }
-
-  /**
-   * Show combo result when it expires
-   */
-  private showComboResult(finalCount: number, totalXPBonus: number): void {
-    const result = this.add.text(
-      this.cameras.main.centerX,
-      this.cameras.main.centerY - 80,
-      `COMBO ENDED: ${finalCount} KILLS`,
-      {
-        fontFamily: 'monospace',
-        fontSize: '24px',
-        color: '#aaaaaa',
-        stroke: '#000000',
-        strokeThickness: 3,
-      }
-    ).setOrigin(0.5).setDepth(200).setAlpha(0);
-
-    const bonus = this.add.text(
-      this.cameras.main.centerX,
-      this.cameras.main.centerY - 50,
-      `+${totalXPBonus} BONUS XP`,
-      {
-        fontFamily: 'monospace',
-        fontSize: '18px',
-        color: '#ffff00',
-        stroke: '#000000',
-        strokeThickness: 2,
-      }
-    ).setOrigin(0.5).setDepth(200).setAlpha(0);
-
-    // Animate in
-    this.tweens.add({
-      targets: [result, bonus],
-      alpha: 1,
-      duration: 200,
-    });
-
-    // Animate out
-    this.time.delayedCall(2000, () => {
-      this.tweens.add({
-        targets: [result, bonus],
-        alpha: 0,
-        y: '-=20',
-        duration: 400,
-        onComplete: () => {
-          result.destroy();
-          bonus.destroy();
-        },
-      });
-    });
   }
 
   private gameOver(): void {

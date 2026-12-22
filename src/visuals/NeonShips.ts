@@ -162,24 +162,6 @@ export function createShipTextures(scene: Phaser.Scene, ships: readonly ShipText
   }
 }
 
-export const GLOW_KEY = 'neon_glow';
-
-/** Soft white dot for additive particles; tint gives it a color. */
-export function createGlowTexture(scene: Phaser.Scene): void {
-  if (scene.textures.exists(GLOW_KEY)) return;
-  const size = 64;
-  const texture = scene.textures.createCanvas(GLOW_KEY, size, size);
-  if (!texture) return;
-  const half = size / 2;
-  const gradient = texture.context.createRadialGradient(half, half, 0, half, half, half);
-  gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  gradient.addColorStop(0.3, 'rgba(255, 255, 255, 0.5)');
-  gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  texture.context.fillStyle = gradient;
-  texture.context.fillRect(0, 0, size, size);
-  texture.refresh();
-}
-
 function drawShip(ctx: CanvasRenderingContext2D, spec: ShipSpec, unit: number): void {
   const color = toCss(spec.color, 1);
   const line = Math.max(1.5, Math.min(4, unit * 0.045));
