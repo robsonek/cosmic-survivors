@@ -42,13 +42,15 @@ import { NeonBackground } from '../visuals/NeonBackground';
 import { createEffectTextures } from '../visuals/NeonEffects';
 import { Toasts } from '../visuals/Toasts';
 import { SHIP_SIZE, SHIP_SPECS, SHIP_SPRITE_SCALE, createShipTextures } from '../visuals/NeonShips';
-import { decideBotMove, type BotDecision } from '../systems/BotPlayer';
+import { decideBotMove, type BotDecision, type BotView } from '../systems/BotPlayer';
 import { isMobile, MobileInputAdapter } from '../mobile';
 import { isWeaponId } from '../systems/upgradeValues';
 import { AutoWeapons, type WeaponContext } from '../systems/AutoWeapons';
 import { PANEL_COLOR, drawNeonBar, drawNeonCircle } from '../visuals/NeonUi';
 import { createUpgradeIcons, upgradeIconKey } from '../visuals/UpgradeIcons';
 import { WeaponVisuals } from '../visuals/WeaponVisuals';
+import { BossFight, closestOnLaser } from '../systems/BossFight';
+import { BossVisuals, STRIKE_COLOR, type DrawnBoss } from '../visuals/BossVisuals';
 import { BASE_PLAYER_STATS, computePlayerStats } from '../systems/PlayerStats';
 import {
   EXPLOSION_RADIUS,
@@ -65,6 +67,8 @@ import {
 const MAX_XP_ORBS = 150;
 /** Boss sprites are scaled 3-4x by definition, which would cover most of the arena. */
 const BOSS_DISPLAY_SCALE = 0.6;
+/** Phones show a much lower arena, where a full size boss would fill half of it. */
+const MOBILE_BOSS_SCALE = 0.7;
 /** Fan angle between extra projectiles of weapons without their own spread. */
 const EXTRA_PROJECTILE_SPREAD = 6;
 const PLAYER_SCALE = 0.8;
@@ -108,6 +112,8 @@ interface Enemy extends Phaser.GameObjects.Sprite {
   shieldArc?: Phaser.GameObjects.Graphics;
   dashTarget?: { x: number; y: number };
   isBoss: boolean;
+  /** Attacks of a boss, missing on ordinary enemies. */
+  fight?: BossFight;
 }
 
 interface Projectile extends Phaser.GameObjects.Sprite {
@@ -159,6 +165,7 @@ export class GameScene extends Phaser.Scene {
   private weaponCooldowns: Map<string, number> = new Map();
   private autoWeapons = new AutoWeapons<Enemy>();
   private weaponVisuals!: WeaponVisuals;
+  private bossVisuals!: BossVisuals;
   private practiceModeTimer = 0;
 
   // Abilities system
@@ -358,6 +365,7 @@ export class GameScene extends Phaser.Scene {
     this.weaponCooldowns.clear();
     this.autoWeapons = new AutoWeapons<Enemy>();
     this.weaponVisuals = new WeaponVisuals(this);
+    this.bossVisuals = new BossVisuals(this, this.isMobileDevice);
     this.score = 0;
     this.kills = 0;
     this.gameTime = 0;
@@ -481,11 +489,6 @@ export class GameScene extends Phaser.Scene {
       this.waveAnnouncer.announceWaveComplete(waveNumber, bonusXP);
       // Add bonus XP to player
       this.upgradeSystem.addXp(bonusXP);
-    });
-
-    waveManager.onBossSpawnCallback((_bossType: string) => {
-      // Boss spawn is already handled in wave start callback for boss waves
-      // This callback is for mid-wave boss spawns if needed
     });
 
     // Level up callback
@@ -1017,6 +1020,7 @@ export class GameScene extends Phaser.Scene {
       hpRatio: this.stats.hp / this.stats.maxHp,
       enemies: this.enemies,
       enemyProjectiles: this.projectiles.filter((proj) => proj.isEnemy),
+      ...this.getBossDangers(),
       pickups: this.xpOrbs,
       bounds: { width: this.cameras.main.width, height: this.cameras.main.height },
     });
@@ -1024,6 +1028,17 @@ export class GameScene extends Phaser.Scene {
     if (this.botMove.ultimate) this.useUltimate();
     if (this.botMove.bomb) this.useBomb();
     if (this.botMove.dash) this.useDash();
+  }
+
+  /** What the bot has to know about boss attacks: marked spots and the closest point of each laser. */
+  private getBossDangers(): Pick<BotView, 'strikes' | 'lasers'> {
+    const fights = this.enemies.filter((enemy) => enemy.fight);
+    return {
+      strikes: fights.flatMap((boss) => boss.fight!.strikes),
+      lasers: fights
+        .filter((boss) => boss.fight!.isLaserVisible)
+        .map((boss) => closestOnLaser(boss, boss.fight!.laserAngle, this.player)),
+    };
   }
 
   private getBotAimAngle(): number {
@@ -1096,6 +1111,7 @@ export class GameScene extends Phaser.Scene {
     this.updateWeapons(dt);
     this.updateAutoWeapons(dt);
     this.updateEnemies(dt);
+    this.updateBosses(dt);
     this.updateProjectiles(dt);
     this.updateXPOrbs(dt);
     this.checkCollisions();
@@ -1774,6 +1790,13 @@ export class GameScene extends Phaser.Scene {
     enemy.bladeTimer = 0;
     enemy.contactTimer = 0;
     enemy.isBoss = isBoss;
+    if (isBoss) {
+      enemy.fight = new BossFight(data.id);
+      if (this.isMobileDevice) {
+        enemy.setScale(SHIP_SPRITE_SCALE * MOBILE_BOSS_SCALE);
+        enemy.hitRadius *= MOBILE_BOSS_SCALE;
+      }
+    }
     enemy.isDead = false;
 
     if (enemy.behavior === 'shield') {
@@ -1802,7 +1825,7 @@ export class GameScene extends Phaser.Scene {
       if (frozen) enemy.slowTimer -= dt;
       const slowed = this.stats.enemySlowRadius > 0 &&
         Phaser.Math.Distance.Between(enemy.x, enemy.y, this.player.x, this.player.y) < this.stats.enemySlowRadius;
-      const action = stepEnemy(enemy, this.player, dt, bounds, (slowed ? this.stats.enemySlowFactor : 1) * (frozen ? enemy.slowFactor : 1));
+      const action = stepEnemy(enemy, this.player, dt, bounds, (slowed ? this.stats.enemySlowFactor : 1) * (frozen ? enemy.slowFactor : 1) * (enemy.fight?.speedFactor ?? 1));
       enemy.rotation = enemy.facing - Math.PI / 2;
 
       if (enemy.behavior === 'support') this.healNearbyEnemies(enemy, dt);
@@ -1810,7 +1833,7 @@ export class GameScene extends Phaser.Scene {
 
       switch (action) {
         case 'shoot':
-          this.fireEnemyProjectile(enemy);
+          this.fireEnemyProjectile(enemy, Phaser.Math.Angle.Between(enemy.x, enemy.y, this.player.x, this.player.y), 200, enemy.damage);
           break;
         case 'teleported':
           enemy.setAlpha(0);
@@ -1823,6 +1846,61 @@ export class GameScene extends Phaser.Scene {
           break;
       }
     }
+  }
+
+  private updateBosses(dt: number): void {
+    const bounds = { width: this.cameras.main.width, height: this.cameras.main.height };
+
+    for (const boss of [...this.enemies]) {
+      const fight = boss.fight;
+      if (!fight || boss.isDead) continue;
+      if (fight.stage !== 'enter') {
+        // Circling a player at the edge would take the boss off the screen
+        boss.x = Phaser.Math.Clamp(boss.x, boss.hitRadius, bounds.width - boss.hitRadius);
+        boss.y = Phaser.Math.Clamp(boss.y, boss.hitRadius, bounds.height - boss.hitRadius);
+      }
+      fight.update(dt, {
+        boss,
+        hpRatio: boss.hp / boss.maxHp,
+        player: this.player,
+        bounds,
+        enemyCount: this.enemies.length,
+        fire: (angle, speed, damage) => this.fireEnemyProjectile(boss, angle, speed, damage),
+        summon: (type, position) => {
+          this.spawnEnemy(type, position);
+          this.showBlast(position.x, position.y, 40, SHIP_SPECS[boss.texture.key]?.color ?? 0xffffff);
+        },
+        hitPlayer: (damage) => {
+          if (!this.isInvincible) this.damagePlayer(damage);
+        },
+        strikeLanded: (strike) => {
+          this.createDeathEffect(strike.x, strike.y, STRIKE_COLOR, strike.radius / 45);
+          this.cameras.main.shake(120, 0.006);
+        },
+        enraged: () => {
+          this.toasts.show('ENRAGED', this.getBossName(boss), STRIKE_COLOR);
+          this.showBlast(boss.x, boss.y, boss.hitRadius * 3, STRIKE_COLOR);
+        },
+      });
+    }
+
+    const drawn = this.enemies.filter((enemy) => enemy.fight).map((boss): DrawnBoss => ({
+      x: boss.x,
+      y: boss.y,
+      hp: boss.hp,
+      maxHp: boss.maxHp,
+      hitRadius: boss.hitRadius,
+      name: this.getBossName(boss),
+      color: SHIP_SPECS[boss.texture.key]?.color ?? 0xffffff,
+      fight: boss.fight!,
+    }));
+    this.bossVisuals.update(dt, drawn);
+    // The health bar of the boss takes this place
+    this.difficultyText.setVisible(drawn.length === 0);
+  }
+
+  private getBossName(boss: Enemy): string {
+    return (BOSS_TYPES[boss.enemyId]?.name ?? boss.enemyId).toUpperCase();
   }
 
   private healNearbyEnemies(healer: Enemy, dt: number): void {
@@ -1876,14 +1954,14 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private fireEnemyProjectile(enemy: Enemy): void {
-    const angle = Phaser.Math.Angle.Between(enemy.x, enemy.y, this.player.x, this.player.y);
+  private fireEnemyProjectile(enemy: Enemy, angle: number, speed: number, damage: number): void {
     const proj = this.add.sprite(enemy.x, enemy.y, 'projectile_enemy') as Projectile;
     proj.rotation = angle + Math.PI / 2;
-    proj.vx = Math.cos(angle) * 200;
-    proj.vy = Math.sin(angle) * 200;
-    proj.lifetime = 5;
-    proj.damage = enemy.damage;
+    proj.vx = Math.cos(angle) * speed;
+    proj.vy = Math.sin(angle) * speed;
+    // Long enough to cross the arena; shots are removed once they leave it
+    proj.lifetime = 10;
+    proj.damage = damage;
     proj.piercing = 0;
     proj.homing = false;
     proj.isEnemy = true;
@@ -2031,6 +2109,7 @@ export class GameScene extends Phaser.Scene {
   /** The single place where the player's side takes HP from an enemy. Constant damage does not flash. */
   private damageEnemy(enemy: Enemy, amount: number, flashColor: number | null): void {
     if (enemy.isDead) return;
+    if (enemy.fight) amount = enemy.fight.limitDamage(amount, enemy.maxHp);
 
     if (this.stats.lifeSteal > 0 && !this.isGameOver) {
       const dealt = Math.min(amount, enemy.hp);
@@ -2092,8 +2171,26 @@ export class GameScene extends Phaser.Scene {
       this.score += xpBonus;
     }
 
-    // Try to spawn a power-up (5% chance)
-    powerUpSystem.trySpawnPowerUp(x, y);
+    if (enemy.isBoss) {
+      this.onBossKilled(enemy, x, y);
+    } else {
+      // Try to spawn a power-up (5% chance)
+      powerUpSystem.trySpawnPowerUp(x, y);
+    }
+  }
+
+  /** The reward: a sure power-up and an arena free of enemy shots. */
+  private onBossKilled(boss: Enemy, x: number, y: number): void {
+    powerUpSystem.spawnRandomPowerUp(x, y);
+    for (const proj of this.projectiles) {
+      if (!proj.isEnemy) continue;
+      this.sparkEmitter.particleTint = STRIKE_COLOR;
+      this.sparkEmitter.explode(3, proj.x, proj.y);
+      proj.destroy();
+    }
+    this.showBlast(x, y, 320, SHIP_SPECS[BOSS_TYPES[boss.enemyId]?.texture]?.color ?? 0xffffff);
+    this.cameras.main.shake(350, 0.012);
+    this.toasts.show(`${this.getBossName(boss)} DESTROYED`, 'Power-up dropped', 0xffe14d);
   }
 
   private damagePlayer(damage: number): void {

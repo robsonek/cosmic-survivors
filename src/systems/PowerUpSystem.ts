@@ -599,7 +599,11 @@ export class PowerUpSystem {
       return false;
     }
 
-    // Select random power-up type
+    return this.spawnRandomPowerUp(x, y);
+  }
+
+  /** Spawn a power-up of a random type, without the drop chance. */
+  spawnRandomPowerUp(x: number, y: number): boolean {
     const types = Object.values(PowerUpType);
     const type = types[Math.floor(Math.random() * types.length)];
 
