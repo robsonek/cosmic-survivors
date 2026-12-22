@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ComboSystem } from '../../src/systems/ComboSystem';
 import { getUpgradeSystem } from '../../src/systems/UpgradeSystem';
-import { UPGRADE_VALUES, describeUpgrade, upgradeValue } from '../../src/systems/upgradeValues';
+import { UPGRADE_VALUES, WEAPON_LEVELS, describeUpgrade, isWeaponId, upgradeValue } from '../../src/systems/upgradeValues';
 
 const system = getUpgradeSystem();
 
@@ -10,7 +10,7 @@ describe('upgrade pace', () => {
 
   it('needs more XP for every next level', () => {
     const costs = Array.from({ length: 50 }, (_, i) => system.getXpRequiredForLevel(i + 2));
-    expect(costs[0]).toBe(80);
+    expect(costs[0]).toBe(120);
     for (let i = 1; i < costs.length; i++) expect(costs[i]).toBeGreaterThan(costs[i - 1]);
   });
 
@@ -33,7 +33,9 @@ describe('upgrade values', () => {
 
   it('gives every upgrade as many levels as it has values', () => {
     for (const upgrade of system.getAllUpgrades()) {
-      expect(upgrade.maxLevel).toBe(UPGRADE_VALUES[upgrade.id].length);
+      expect(upgrade.maxLevel).toBe(
+        (isWeaponId(upgrade.id) ? WEAPON_LEVELS[upgrade.id] : UPGRADE_VALUES[upgrade.id]).length
+      );
     }
   });
 
@@ -47,5 +49,14 @@ describe('upgrade values', () => {
     expect(describeUpgrade('damage_boost', 1)).toBe('Damage +60% → 120%');
     expect(describeUpgrade('glass_cannon', 0)).toBe('Damage +50%, max HP -25%');
     expect(describeUpgrade('piercing', 0)).toBe('Projectiles pass through enemies');
+    expect(describeUpgrade('orbital_blades', 0)).toBe('2 blades circle the ship, 16 damage');
+    expect(describeUpgrade('orbital_blades', 1)).toBe('2 → 3 blades circle the ship, 16 → 24 damage');
+  });
+
+  it('offers only weapons until one is picked', () => {
+    expect(system.getRandomUpgrades(3).every((u) => isWeaponId(u.id))).toBe(true);
+    system.selectUpgrade('freeze_ray');
+    const offered = Array.from({ length: 50 }, () => system.getRandomUpgrades(3)).flat();
+    expect(offered.some((u) => !isWeaponId(u.id))).toBe(true);
   });
 });

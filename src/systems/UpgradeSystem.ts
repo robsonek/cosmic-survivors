@@ -3,7 +3,7 @@
  * Manages player progression, leveling, and upgrades
  */
 
-import { MOMENTUM_KILLS_TO_MAX, UPGRADE_VALUES, describeUpgrade, upgradeValue, type UpgradeId } from './upgradeValues';
+import { MOMENTUM_KILLS_TO_MAX, WEAPON_IDS, describeUpgrade, isWeaponId, maxUpgradeLevel, upgradeValue, type UpgradeId } from './upgradeValues';
 
 // ============================================================================
 // Types & Interfaces
@@ -38,7 +38,8 @@ export enum UpgradeCategory {
     DEFENSE = 'defense',
     OFFENSE = 'offense',
     UTILITY = 'utility',
-    SPECIAL = 'special'
+    SPECIAL = 'special',
+    WEAPON = 'weapon'
 }
 
 /**
@@ -102,8 +103,8 @@ export class UpgradeSystem {
     private _totalXp: number = 0;
 
     // Tuned with the bot: a choice every 20-30 s at first, about once a minute later
-    private readonly baseXpRequired: number = 80;
-    private readonly xpGrowth: number = 28;
+    private readonly baseXpRequired: number = 120;
+    private readonly xpGrowth: number = 45;
     private readonly xpExponent: number = 2.5;
 
     // Upgrades
@@ -169,6 +170,11 @@ export class UpgradeSystem {
             { id: 'momentum', name: 'Momentum', icon: '💨', category: UpgradeCategory.UTILITY, rarity: UpgradeRarity.UNCOMMON },
             { id: 'glass_cannon', name: 'Glass Cannon', icon: '💎', category: UpgradeCategory.SPECIAL, rarity: UpgradeRarity.EPIC },
             { id: 'area_master', name: 'Area Master', icon: '🔮', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.UNCOMMON },
+            { id: 'lightning_chain', name: 'Lightning Chain', icon: '⚡', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
+            { id: 'orbital_blades', name: 'Orbital Blades', icon: '🌀', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
+            { id: 'missile_swarm', name: 'Missile Swarm', icon: '🚀', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
+            { id: 'freeze_ray', name: 'Freeze Ray', icon: '❄️', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
+            { id: 'black_hole', name: 'Black Hole', icon: '🕳️', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
         ];
 
         // Register all upgrades
@@ -176,7 +182,7 @@ export class UpgradeSystem {
             this.upgrades.set(definition.id, {
                 ...definition,
                 description: describeUpgrade(definition.id, 0),
-                maxLevel: UPGRADE_VALUES[definition.id].length,
+                maxLevel: maxUpgradeLevel(definition.id),
                 currentLevel: 0
             });
         }
@@ -309,10 +315,11 @@ export class UpgradeSystem {
 
     /**
      * Get random upgrades for selection
-     * Weighted by rarity
+     * Weighted by rarity; until the player has a second weapon only weapons are offered
      */
     public getRandomUpgrades(count: number): IUpgrade[] {
-        const available = this.getAvailableUpgrades();
+        const hasWeapon = WEAPON_IDS.some(id => this.hasUpgrade(id));
+        const available = this.getAvailableUpgrades().filter(u => hasWeapon || isWeaponId(u.id));
 
         if (available.length === 0) {
             return [];

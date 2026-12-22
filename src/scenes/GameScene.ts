@@ -44,6 +44,10 @@ import { Toasts } from '../visuals/Toasts';
 import { SHIP_SIZE, SHIP_SPECS, SHIP_SPRITE_SCALE, createShipTextures } from '../visuals/NeonShips';
 import { decideBotMove, type BotDecision } from '../systems/BotPlayer';
 import { isMobile, MobileInputAdapter } from '../mobile';
+import { isWeaponId } from '../systems/upgradeValues';
+import { AutoWeapons, type WeaponContext } from '../systems/AutoWeapons';
+import { PANEL_COLOR, drawNeonBar, drawNeonCircle } from '../visuals/NeonUi';
+import { WeaponVisuals } from '../visuals/WeaponVisuals';
 import { BASE_PLAYER_STATS, computePlayerStats } from '../systems/PlayerStats';
 import {
   EXPLOSION_RADIUS,
@@ -63,6 +67,9 @@ const BOSS_DISPLAY_SCALE = 0.6;
 /** Fan angle between extra projectiles of weapons without their own spread. */
 const EXTRA_PROJECTILE_SPREAD = 6;
 const PLAYER_SCALE = 0.8;
+const MISSILE_SPEED = 480;
+/** Radians per second. */
+const HOMING_TURN_RATE = 6;
 /** Smaller ships would be hard to see as outlines. */
 const MIN_SHIP_SCALE = 0.7;
 const SHIELD_DURATION = 3;
@@ -84,6 +91,9 @@ interface Enemy extends Phaser.GameObjects.Sprite {
   behaviorTimer: number;
   facing: number;
   hitRadius: number;
+  slowTimer: number;
+  slowFactor: number;
+  bladeTimer: number;
   isDead: boolean;
   shieldArc?: Phaser.GameObjects.Graphics;
   dashTarget?: { x: number; y: number };
@@ -137,6 +147,8 @@ export class GameScene extends Phaser.Scene {
   private momentumBonus = 0;
   private isGameOver = false;
   private weaponCooldowns: Map<string, number> = new Map();
+  private autoWeapons = new AutoWeapons<Enemy>();
+  private weaponVisuals!: WeaponVisuals;
   private practiceModeTimer = 0;
   private contactDamageCooldown = 0; // iframes after contact damage
 
@@ -205,6 +217,7 @@ export class GameScene extends Phaser.Scene {
   private timeText!: Phaser.GameObjects.Text;
   private hpBar!: Phaser.GameObjects.Graphics;
   private xpBar!: Phaser.GameObjects.Graphics;
+  private weaponsText!: Phaser.GameObjects.Text;
   private thruster!: Phaser.GameObjects.Particles.ParticleEmitter;
   private toasts!: Toasts;
   private lastPlayerPos = { x: 0, y: 0 };
@@ -323,6 +336,8 @@ export class GameScene extends Phaser.Scene {
     this.projectiles = [];
     this.xpOrbs = [];
     this.weaponCooldowns.clear();
+    this.autoWeapons = new AutoWeapons<Enemy>();
+    this.weaponVisuals = new WeaponVisuals(this);
     this.score = 0;
     this.kills = 0;
     this.gameTime = 0;
@@ -519,7 +534,7 @@ export class GameScene extends Phaser.Scene {
 
     this.background.resize(w, h);
 
-    this.levelText.setPosition(10, h - 35);
+    this.levelText.setPosition(mob ? 118 : 10, h - 35);
     this.timeText.setX(mob ? w - 130 : w - 100);
     const rightX = mob ? w - 80 : w - 20;
     this.progressionText.setX(rightX);
@@ -603,16 +618,15 @@ export class GameScene extends Phaser.Scene {
   private createAbilityUI(): void {
     const screenWidth = this.cameras.main.width;
     const screenHeight = this.cameras.main.height;
-    const iconSize = 50;
     const iconSpacing = 70;
     const startX = screenWidth / 2 - (iconSpacing * 1.5);
     const y = screenHeight - 60;
 
     const abilityData = [
-      { key: 'SPACE', name: 'DASH', color: 0x00ff00 },
-      { key: 'Q', name: 'ULTIMATE', color: 0xff6600 },
-      { key: 'E', name: 'BOMB', color: 0xff00ff },
-      { key: 'R', name: 'SHIELD', color: 0x00aaff },
+      { key: 'SPACE', name: 'DASH', color: 0x39ff88 },
+      { key: 'Q', name: 'ULTIMATE', color: 0xff8a2b },
+      { key: 'E', name: 'BOMB', color: 0xff2bd6 },
+      { key: 'R', name: 'SHIELD', color: 0x2bb8ff },
     ];
 
     this.abilityIcons = [];
@@ -622,18 +636,13 @@ export class GameScene extends Phaser.Scene {
       const x = startX + i * iconSpacing;
       const data = abilityData[i];
 
-      // Background circle
-      const icon = this.add.graphics().setScrollFactor(0).setDepth(100);
-      icon.fillStyle(0x222222, 0.8);
-      icon.fillCircle(x, y, iconSize / 2);
-      icon.lineStyle(3, data.color, 1);
-      icon.strokeCircle(x, y, iconSize / 2);
-      this.abilityIcons.push(icon);
+      // Drawn every frame in updateAbilityUI
+      this.abilityIcons.push(this.add.graphics().setScrollFactor(0).setDepth(100));
 
       // Key label
-      const keyText = this.add.text(x, y - 5, data.key, {
+      const keyText = this.add.text(x, y, data.key, {
         fontFamily: 'monospace',
-        fontSize: '14px',
+        fontSize: data.key.length > 1 ? '12px' : '18px',
         color: '#ffffff',
       }).setOrigin(0.5).setScrollFactor(0).setDepth(101);
       this.abilityTexts.push(keyText);
@@ -641,8 +650,8 @@ export class GameScene extends Phaser.Scene {
       // Name label below
       const nameLabel = this.add.text(x, y + 35, data.name, {
         fontFamily: 'monospace',
-        fontSize: '8px',
-        color: '#888888',
+        fontSize: '10px',
+        color: `#${data.color.toString(16).padStart(6, '0')}`,
       }).setOrigin(0.5).setScrollFactor(0).setDepth(101);
       this.abilityTexts.push(nameLabel);
     }
@@ -658,10 +667,10 @@ export class GameScene extends Phaser.Scene {
     const y = screenHeight - 60;
 
     const abilities = [
-      { ability: this.abilities.dash, color: 0x00ff00 },
-      { ability: this.abilities.ultimate, color: 0xff6600 },
-      { ability: this.abilities.bomb, color: 0xff00ff },
-      { ability: this.abilities.shield, color: 0x00aaff },
+      { ability: this.abilities.dash, color: 0x39ff88 },
+      { ability: this.abilities.ultimate, color: 0xff8a2b },
+      { ability: this.abilities.bomb, color: 0xff2bd6 },
+      { ability: this.abilities.shield, color: 0x2bb8ff },
     ];
 
     for (let i = 0; i < abilities.length; i++) {
@@ -673,7 +682,7 @@ export class GameScene extends Phaser.Scene {
       icon.clear();
 
       // Background
-      icon.fillStyle(0x222222, 0.8);
+      icon.fillStyle(PANEL_COLOR, 0.8);
       icon.fillCircle(x, y, iconSize / 2);
 
       // Cooldown overlay (pie chart style)
@@ -684,12 +693,7 @@ export class GameScene extends Phaser.Scene {
       }
 
       // Border - bright when ready, dim when on cooldown
-      if (cooldownRatio <= 0) {
-        icon.lineStyle(3, data.color, 1);
-      } else {
-        icon.lineStyle(2, data.color, 0.4);
-      }
-      icon.strokeCircle(x, y, iconSize / 2);
+      drawNeonCircle(icon, x, y, iconSize / 2, data.color, cooldownRatio <= 0 ? 1 : 0.35);
 
       // Shield HP indicator
       if (i === 3 && this.abilities.shield.active) {
@@ -839,7 +843,7 @@ export class GameScene extends Phaser.Scene {
       strokeThickness: 2,
     }).setScrollFactor(0).setDepth(100);
 
-    this.levelText = this.add.text(10, h - 35, 'LV 1', {
+    this.levelText = this.add.text(mob ? 118 : 10, h - 35, 'LV 1', {
       fontFamily: 'monospace',
       fontSize: mob ? '12px' : '14px',
       color: '#ffff00',
@@ -862,6 +866,11 @@ export class GameScene extends Phaser.Scene {
 
     this.hpBar = this.add.graphics().setScrollFactor(0).setDepth(100);
     this.xpBar = this.add.graphics().setScrollFactor(0).setDepth(100);
+    this.weaponsText = this.add.text(12, mob ? 64 : 92, '', {
+      fontFamily: 'monospace',
+      fontSize: mob ? '13px' : '16px',
+      color: '#ffffff',
+    }).setScrollFactor(0).setDepth(100);
 
     // Kill Streak UI (right side, below time) — on mobile, shift left for pause button
     const streakX = mob ? w - 80 : w - 20;
@@ -1062,6 +1071,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.updateWeapons(dt);
+    this.updateAutoWeapons(dt);
     this.updateEnemies(dt);
     this.updateProjectiles(dt);
     this.updateXPOrbs(dt);
@@ -1625,51 +1635,75 @@ export class GameScene extends Phaser.Scene {
 
     for (let i = 0; i < count; i++) {
       const projAngle = count === 1 ? angle : startAngle + step * i;
-
-      const proj = this.add.sprite(this.player.x, this.player.y, this.textures.exists(def.projectileTexture) ? def.projectileTexture : 'projectile_laser') as Projectile;
-      proj.rotation = projAngle + Math.PI / 2;
-      proj.vx = Math.cos(projAngle) * weapon.computedProjectileSpeed * 1.5;  // 50% faster projectiles
-      proj.vy = Math.sin(projAngle) * weapon.computedProjectileSpeed * 1.5;  // 50% faster projectiles
-      proj.lifetime = 3;
-      proj.damage = damage;
-      proj.piercing = (def.piercing ? 3 : 0) + this.stats.piercingBonus;
-      proj.homing = def.homing || false;
-      proj.isEnemy = false;
-      proj.hitEnemies = new Set();
-      proj.isCritical = Math.random() < this.stats.critChance;
-      proj.setScale(0.5);
-      proj.setBlendMode(Phaser.BlendModes.ADD);
-
-      if (proj.isCritical) {
-        proj.damage *= 2;
-        proj.setTexture('projectile_crit');
-      }
-
-      this.projectiles.push(proj);
+      // 50% faster projectiles
+      this.firePlayerProjectile(def.projectileTexture, projAngle, weapon.computedProjectileSpeed * 1.5, damage, def.homing);
     }
 
     this.sound.play('sfx_laser', { volume: 0.2 });
   }
 
-  private getClosestEnemy(): Enemy | null {
-    const enemies = this.getClosestEnemies(1);
-    return enemies.length > 0 ? enemies[0] : null;
-  }
+  private firePlayerProjectile(texture: string, angle: number, speed: number, damage: number, homing: boolean): void {
+    const proj = this.add.sprite(this.player.x, this.player.y, texture) as Projectile;
+    proj.rotation = angle + Math.PI / 2;
+    proj.vx = Math.cos(angle) * speed;
+    proj.vy = Math.sin(angle) * speed;
+    proj.lifetime = 3;
+    proj.damage = damage;
+    proj.piercing = this.stats.piercingBonus;
+    proj.homing = homing;
+    proj.isEnemy = false;
+    proj.hitEnemies = new Set();
+    proj.isCritical = Math.random() < this.stats.critChance;
+    proj.setScale(0.5);
+    proj.setBlendMode(Phaser.BlendModes.ADD);
 
-  private getClosestEnemies(count: number): Enemy[] {
-    const maxRange = 1200;  // Increased detection range from 800 to 1200
-    const enemiesWithDist: { enemy: Enemy; dist: number }[] = [];
-
-    for (const enemy of this.enemies) {
-      const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y);
-      if (dist < maxRange) {
-        enemiesWithDist.push({ enemy, dist });
-      }
+    if (proj.isCritical) {
+      proj.damage *= 2;
+      proj.setTexture('projectile_crit');
     }
 
-    // Sort by distance and return closest N enemies
-    enemiesWithDist.sort((a, b) => a.dist - b.dist);
-    return enemiesWithDist.slice(0, count).map(e => e.enemy);
+    this.projectiles.push(proj);
+  }
+
+  /** Weapons that aim on their own. Damage, crit and fire rate upgrades apply to them too. */
+  private updateAutoWeapons(dt: number): void {
+    const context: WeaponContext<Enemy> = {
+      player: this.player,
+      enemies: this.enemies,
+      levelOf: (id) => this.upgradeSystem.getUpgradeLevel(id),
+      fireRate: (this.stats.fireRateMultiplier / BASE_PLAYER_STATS.fireRateMultiplier) * powerUpSystem.getMultipliers().fireRateMultiplier,
+      areaMultiplier: this.stats.areaMultiplier,
+      damage: (enemy, amount, color, isTick) => {
+        const isCritical = Math.random() < this.stats.critChance;
+        const damage = amount * this.getDamageMultiplier() * (isCritical ? 2 : 1);
+        if (!isTick) this.damageNumbers.showDamage(enemy.x, enemy.y, damage, isCritical, enemy.uid);
+        this.damageEnemy(enemy, damage, isTick ? null : color);
+      },
+      fireMissiles: (count, damage) => {
+        const total = count + this.stats.additionalProjectiles;
+        const start = Math.random() * Math.PI * 2;
+        for (let i = 0; i < total; i++) {
+          this.firePlayerProjectile('projectile_missile', start + (i / total) * Math.PI * 2, MISSILE_SPEED, damage * this.getDamageMultiplier(), true);
+        }
+      },
+    };
+    this.autoWeapons.update(dt, context);
+    this.weaponVisuals.update(dt, this.autoWeapons, this.player);
+  }
+
+  /** What a homing shot flies to: the closest enemy it has not hit yet. */
+  private getHomingTarget(proj: Projectile): Enemy | null {
+    let closest: Enemy | null = null;
+    let closestDistance = Infinity;
+    for (const enemy of this.enemies) {
+      if (proj.hitEnemies.has(enemy.uid)) continue;
+      const dist = Phaser.Math.Distance.Between(proj.x, proj.y, enemy.x, enemy.y);
+      if (dist < closestDistance) {
+        closest = enemy;
+        closestDistance = dist;
+      }
+    }
+    return closest;
   }
 
   private spawnEnemy(enemyType: string, position?: { x: number; y: number }): void {
@@ -1702,6 +1736,9 @@ export class GameScene extends Phaser.Scene {
     enemy.behaviorTimer = 0;
     enemy.facing = Phaser.Math.Angle.Between(x, y, this.player.x, this.player.y);
     enemy.hitRadius = Math.max(40, SHIP_SIZE * data.scale * (isBoss ? BOSS_DISPLAY_SCALE : 1) * 0.45);
+    enemy.slowTimer = 0;
+    enemy.slowFactor = 1;
+    enemy.bladeTimer = 0;
     enemy.isBoss = isBoss;
     enemy.isDead = false;
 
@@ -1718,9 +1755,11 @@ export class GameScene extends Phaser.Scene {
     for (const enemy of [...this.enemies]) {
       if (enemy.isDead) continue;
 
+      const frozen = enemy.slowTimer > 0;
+      if (frozen) enemy.slowTimer -= dt;
       const slowed = this.stats.enemySlowRadius > 0 &&
         Phaser.Math.Distance.Between(enemy.x, enemy.y, this.player.x, this.player.y) < this.stats.enemySlowRadius;
-      const action = stepEnemy(enemy, this.player, dt, bounds, slowed ? this.stats.enemySlowFactor : 1);
+      const action = stepEnemy(enemy, this.player, dt, bounds, (slowed ? this.stats.enemySlowFactor : 1) * (frozen ? enemy.slowFactor : 1));
       enemy.rotation = enemy.facing - Math.PI / 2;
 
       if (enemy.behavior === 'support') this.healNearbyEnemies(enemy, dt);
@@ -1817,11 +1856,11 @@ export class GameScene extends Phaser.Scene {
       const proj = this.projectiles[i];
 
       if (proj.homing && !proj.isEnemy) {
-        const target = this.getClosestEnemy();
+        const target = this.getHomingTarget(proj);
         if (target) {
           const targetAngle = Phaser.Math.Angle.Between(proj.x, proj.y, target.x, target.y);
           const currentAngle = Math.atan2(proj.vy, proj.vx);
-          const newAngle = Phaser.Math.Angle.RotateTo(currentAngle, targetAngle, 3 * dt);
+          const newAngle = Phaser.Math.Angle.RotateTo(currentAngle, targetAngle, HOMING_TURN_RATE * dt);
           const speed = Math.sqrt(proj.vx * proj.vx + proj.vy * proj.vy);
           proj.vx = Math.cos(newAngle) * speed;
           proj.vy = Math.sin(newAngle) * speed;
@@ -1955,8 +1994,8 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** The single place where the player's side takes HP from an enemy. */
-  private damageEnemy(enemy: Enemy, amount: number, flashColor: number): void {
+  /** The single place where the player's side takes HP from an enemy. Constant damage does not flash. */
+  private damageEnemy(enemy: Enemy, amount: number, flashColor: number | null): void {
     if (enemy.isDead) return;
 
     if (this.stats.lifeSteal > 0 && !this.isGameOver) {
@@ -1970,6 +2009,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
+    if (flashColor === null) return;
     enemy.setTint(flashColor).setTintMode(Phaser.TintModes.FILL);
     this.time.delayedCall(60, () => {
       if (enemy.active) enemy.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
@@ -2210,23 +2250,20 @@ export class GameScene extends Phaser.Scene {
     const hpBarY = this.isMobileDevice ? 48 : 70;
     const hpBarW = this.isMobileDevice ? 160 : 200;
     const hpBarH = this.isMobileDevice ? 10 : 12;
-    this.hpBar.fillStyle(0x333333, 0.8);
-    this.hpBar.fillRect(10, hpBarY, hpBarW, hpBarH);
     const hpRatio = this.stats.hp / this.stats.maxHp;
-    const hpColor = hpRatio > 0.5 ? 0x00ff88 : (hpRatio > 0.25 ? 0xffff00 : 0xff4444);
-    this.hpBar.fillStyle(hpColor, 1);
-    this.hpBar.fillRect(12, hpBarY + 2, (hpBarW - 4) * hpRatio, hpBarH - 4);
-    this.hpBar.lineStyle(2, 0x00ffff, 0.8);
-    this.hpBar.strokeRect(10, hpBarY, hpBarW, hpBarH);
+    const hpColor = hpRatio > 0.5 ? 0x00ff88 : (hpRatio > 0.25 ? 0xffe14d : 0xff2b5e);
+    drawNeonBar(this.hpBar, 12, hpBarY, hpBarW, hpBarH, hpRatio, hpColor);
 
     // XP Bar
     this.xpBar.clear();
     const xpBarWidth = this.cameras.main.width - 80;
-    this.xpBar.fillStyle(0x222222, 0.8);
-    this.xpBar.fillRect(40, this.cameras.main.height - 20, xpBarWidth, 8);
-    const xpRatio = this.upgradeSystem.levelProgress;
-    this.xpBar.fillStyle(0xffff00, 1);
-    this.xpBar.fillRect(40, this.cameras.main.height - 20, xpBarWidth * xpRatio, 8);
+    drawNeonBar(this.xpBar, 60, this.cameras.main.height - 18, xpBarWidth, 8, this.upgradeSystem.levelProgress, 0xffe14d);
+
+    // Weapons picked so far with their levels
+    this.weaponsText.setText(this.upgradeSystem.getAcquiredUpgrades()
+      .filter((upgrade) => isWeaponId(upgrade.id))
+      .map((upgrade) => `${upgrade.icon}${upgrade.currentLevel}`)
+      .join('  '));
 
     // Update difficulty indicator (shows endless scaling)
     const diffIndicator = difficultySystem.getDifficultyIndicator();

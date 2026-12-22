@@ -72,6 +72,7 @@ const glow: Paint = (ctx, w, h) => {
 const TEXTURES: Readonly<Record<string, readonly [width: number, height: number, paint: Paint]>> = {
   projectile_laser: [44, 90, bolt('#00d9ff')],
   projectile_crit: [44, 90, bolt('#ffb300')],
+  projectile_missile: [44, 70, bolt('#ff5bd0')],
   projectile_enemy: [64, 64, orbShot('#ff2b5e')],
   xp_orb: [72, 72, crystal('#39ff88', 20)],
   xp_orb_large: [96, 96, crystal('#ffe14d', 30)],

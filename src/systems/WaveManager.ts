@@ -253,6 +253,12 @@ export const BOSS_TYPES: Record<string, IEnemyType> = {
 // WAVE MANAGER CLASS
 // ============================================================================
 
+/** Sekundy bez nowych wrogów na końcu fali */
+const WAVE_BREATHER = 4;
+/** Od tej fali HP wrogów rośnie dodatkowo o 8% na falę */
+const LATE_WAVES_FROM = 7;
+const LATE_HP_GROWTH = 1.08;
+
 /**
  * Klasa zarządzająca falami wrogów
  */
@@ -427,7 +433,11 @@ export class WaveManager {
         const duration = this.baseDuration + Math.floor(waveNumber / 3) * 5;
 
         // Generuj typy wrogów dla fali
-        const enemyTypes = this.generateEnemySpawns(waveNumber, difficultyMultiplier);
+        // Spawn trwa prawie do końca fali, żeby arena nie stała pusta
+        const enemyTypes = this.generateEnemySpawns(waveNumber, difficultyMultiplier).map(spawn => ({
+            ...spawn,
+            maxCount: Math.max(1, Math.floor(spawn.spawnRate * (duration - WAVE_BREATHER)))
+        }));
 
         // Wybierz bossa dla boss wave
         let bossType: string | undefined;
@@ -449,155 +459,139 @@ export class WaveManager {
     /**
      * Generuje konfigurację spawnu wrogów dla fali
      */
-    private generateEnemySpawns(waveNumber: number, difficultyMultiplier: number): IEnemySpawnConfig[] {
-        const spawns: IEnemySpawnConfig[] = [];
+    private generateEnemySpawns(waveNumber: number, difficultyMultiplier: number): Pick<IEnemySpawnConfig, 'type' | 'spawnRate'>[] {
+        const spawns: Pick<IEnemySpawnConfig, 'type' | 'spawnRate'>[] = [];
 
-        // Fala 1-2: tylko drony (spawn rate zmniejszony o 30%)
+        // Fala 1-2: tylko drony
         if (waveNumber <= 2) {
             spawns.push({
                 type: 'drone',
-                spawnRate: 0.35 * difficultyMultiplier,
-                maxCount: Math.floor(10 * difficultyMultiplier)
+                spawnRate: 0.75 * difficultyMultiplier
             });
         }
-        // Fala 3-4: drony + swarm (spawn rate zmniejszony o 30%)
+        // Fala 3-4: drony + swarm + chargery
         else if (waveNumber <= 4) {
             spawns.push({
                 type: 'drone',
-                spawnRate: 0.42 * difficultyMultiplier,
-                maxCount: Math.floor(12 * difficultyMultiplier)
+                spawnRate: 0.8 * difficultyMultiplier
             });
             spawns.push({
                 type: 'swarm',
-                spawnRate: 0.7 * difficultyMultiplier,
-                maxCount: Math.floor(20 * difficultyMultiplier)
+                spawnRate: 1.3 * difficultyMultiplier
+            });
+            // Pierwszy przeciwnik, przed którym trzeba uskoczyć
+            spawns.push({
+                type: 'charger',
+                spawnRate: 0.2 * difficultyMultiplier
             });
         }
-        // Fala 5-7: dodaj chargery + nowe typy wrogów (spawn rate zmniejszony o 30%)
+        // Fala 5-7: dodaj shootery + nowe typy wrogów
         else if (waveNumber <= 7) {
             spawns.push({
                 type: 'drone',
-                spawnRate: 0.49 * difficultyMultiplier,
-                maxCount: Math.floor(15 * difficultyMultiplier)
+                spawnRate: 0.8 * difficultyMultiplier
             });
             spawns.push({
                 type: 'swarm',
-                spawnRate: 0.84 * difficultyMultiplier,
-                maxCount: Math.floor(25 * difficultyMultiplier)
+                spawnRate: 1.4 * difficultyMultiplier
             });
             spawns.push({
                 type: 'charger',
-                spawnRate: 0.21 * difficultyMultiplier,
-                maxCount: Math.floor(5 * difficultyMultiplier)
+                spawnRate: 0.4 * difficultyMultiplier
             });
             // New enemy types starting wave 5
             spawns.push({
                 type: 'splitter',
-                spawnRate: 0.08 * difficultyMultiplier,
-                maxCount: Math.floor(3 * difficultyMultiplier)
+                spawnRate: 0.08 * difficultyMultiplier
             });
             spawns.push({
                 type: 'exploder',
-                spawnRate: 0.12 * difficultyMultiplier,
-                maxCount: Math.floor(4 * difficultyMultiplier)
+                spawnRate: 0.12 * difficultyMultiplier
+            });
+            // Pierwsze pociski wroga
+            spawns.push({
+                type: 'shooter',
+                spawnRate: 0.12 * difficultyMultiplier
             });
         }
-        // Fala 8-10: dodaj shootery + więcej nowych typów (spawn rate zmniejszony o 30%)
+        // Fala 8-10: więcej nowych typów
         else if (waveNumber <= 10) {
             spawns.push({
                 type: 'drone',
-                spawnRate: 0.56 * difficultyMultiplier,
-                maxCount: Math.floor(18 * difficultyMultiplier)
+                spawnRate: 0.56 * difficultyMultiplier
             });
             spawns.push({
                 type: 'swarm',
-                spawnRate: 1.05 * difficultyMultiplier,
-                maxCount: Math.floor(30 * difficultyMultiplier)
+                spawnRate: 1.05 * difficultyMultiplier
             });
             spawns.push({
                 type: 'charger',
-                spawnRate: 0.28 * difficultyMultiplier,
-                maxCount: Math.floor(8 * difficultyMultiplier)
+                spawnRate: 0.28 * difficultyMultiplier
             });
             spawns.push({
                 type: 'shooter',
-                spawnRate: 0.175 * difficultyMultiplier,
-                maxCount: Math.floor(5 * difficultyMultiplier)
+                spawnRate: 0.175 * difficultyMultiplier
             });
             // More new enemy types
             spawns.push({
                 type: 'splitter',
-                spawnRate: 0.1 * difficultyMultiplier,
-                maxCount: Math.floor(4 * difficultyMultiplier)
+                spawnRate: 0.1 * difficultyMultiplier
             });
             spawns.push({
                 type: 'exploder',
-                spawnRate: 0.15 * difficultyMultiplier,
-                maxCount: Math.floor(5 * difficultyMultiplier)
+                spawnRate: 0.15 * difficultyMultiplier
             });
             spawns.push({
                 type: 'teleporter',
-                spawnRate: 0.06 * difficultyMultiplier,
-                maxCount: Math.floor(2 * difficultyMultiplier)
+                spawnRate: 0.06 * difficultyMultiplier
             });
             spawns.push({
                 type: 'healer',
-                spawnRate: 0.04 * difficultyMultiplier,
-                maxCount: Math.floor(2 * difficultyMultiplier)
+                spawnRate: 0.04 * difficultyMultiplier
             });
         }
-        // Fala 11+: wszystkie typy wrogów (spawn rate zmniejszony o 30%)
+        // Fala 11+: wszystkie typy wrogów
         else {
             spawns.push({
                 type: 'drone',
-                spawnRate: 0.7 * difficultyMultiplier,
-                maxCount: Math.floor(20 * difficultyMultiplier)
+                spawnRate: 0.7 * difficultyMultiplier
             });
             spawns.push({
                 type: 'swarm',
-                spawnRate: 1.4 * difficultyMultiplier,
-                maxCount: Math.floor(40 * difficultyMultiplier)
+                spawnRate: 1.4 * difficultyMultiplier
             });
             spawns.push({
                 type: 'charger',
-                spawnRate: 0.35 * difficultyMultiplier,
-                maxCount: Math.floor(10 * difficultyMultiplier)
+                spawnRate: 0.35 * difficultyMultiplier
             });
             spawns.push({
                 type: 'shooter',
-                spawnRate: 0.245 * difficultyMultiplier,
-                maxCount: Math.floor(8 * difficultyMultiplier)
+                spawnRate: 0.245 * difficultyMultiplier
             });
             spawns.push({
                 type: 'tank',
-                spawnRate: 0.105 * difficultyMultiplier,
-                maxCount: Math.floor(3 * difficultyMultiplier)
+                spawnRate: 0.105 * difficultyMultiplier
             });
             // All new enemy types at full strength
             spawns.push({
                 type: 'splitter',
-                spawnRate: 0.14 * difficultyMultiplier,
-                maxCount: Math.floor(5 * difficultyMultiplier)
+                spawnRate: 0.14 * difficultyMultiplier
             });
             spawns.push({
                 type: 'exploder',
-                spawnRate: 0.2 * difficultyMultiplier,
-                maxCount: Math.floor(6 * difficultyMultiplier)
+                spawnRate: 0.2 * difficultyMultiplier
             });
             spawns.push({
                 type: 'teleporter',
-                spawnRate: 0.08 * difficultyMultiplier,
-                maxCount: Math.floor(3 * difficultyMultiplier)
+                spawnRate: 0.08 * difficultyMultiplier
             });
             spawns.push({
                 type: 'shielder',
-                spawnRate: 0.06 * difficultyMultiplier,
-                maxCount: Math.floor(2 * difficultyMultiplier)
+                spawnRate: 0.06 * difficultyMultiplier
             });
             spawns.push({
                 type: 'healer',
-                spawnRate: 0.05 * difficultyMultiplier,
-                maxCount: Math.floor(2 * difficultyMultiplier)
+                spawnRate: 0.05 * difficultyMultiplier
             });
         }
 
@@ -671,11 +665,16 @@ export class WaveManager {
 
         return {
             ...baseEnemy,
-            hp: Math.floor(baseEnemy.hp * difficultyMultiplier),
+            hp: Math.floor(baseEnemy.hp * difficultyMultiplier * this.lateHpMultiplier()),
             speed: Math.min(baseEnemy.speed * (1 + difficultyMultiplier * 0.1), baseEnemy.speed * 2),
             damage: Math.floor(baseEnemy.damage * (1 + difficultyMultiplier * 0.5)),
             xpValue: Math.floor(baseEnemy.xpValue * difficultyMultiplier)
         };
+    }
+
+    /** Późne fale nadążają za bronią i ulepszeniami gracza, które mnożą się nawzajem */
+    private lateHpMultiplier(): number {
+        return Math.pow(LATE_HP_GROWTH, Math.max(0, this.state.currentWave - LATE_WAVES_FROM));
     }
 
     /**
@@ -692,7 +691,7 @@ export class WaveManager {
 
         return {
             ...baseBoss,
-            hp: Math.floor(baseBoss.hp * bossMultiplier),
+            hp: Math.floor(baseBoss.hp * bossMultiplier * this.lateHpMultiplier()),
             damage: Math.floor(baseBoss.damage * bossMultiplier),
             xpValue: Math.floor(baseBoss.xpValue * bossMultiplier)
         };
