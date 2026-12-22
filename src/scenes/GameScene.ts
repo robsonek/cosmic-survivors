@@ -270,6 +270,10 @@ export class GameScene extends Phaser.Scene {
     return this.isMobileDevice ? 142 : 116;
   }
 
+  private get comboScale(): number {
+    return this.isMobileDevice ? 0.5 : 0.65;
+  }
+
   private get isPaused(): boolean {
     return this.isGameOver || this.isSelectingUpgrade || this.isUserPaused || this.isPortraitBlocked;
   }
@@ -2475,7 +2479,7 @@ export class GameScene extends Phaser.Scene {
     const screenWidth = this.cameras.main.width;
 
     // Container for combo UI (top-center of screen)
-    this.comboContainer = this.add.container(screenWidth / 2, 120);
+    this.comboContainer = this.add.container(screenWidth / 2, this.isMobileDevice ? 78 : 108);
     this.comboContainer.setDepth(100);
     this.comboContainer.setAlpha(0); // Hidden by default
 
@@ -2566,9 +2570,9 @@ export class GameScene extends Phaser.Scene {
     // Pulse effect on high combos
     if (state.count >= 10) {
       const pulse = 1 + Math.sin(this.time.now * 0.01) * 0.05;
-      this.comboContainer.setScale(pulse);
+      this.comboContainer.setScale(this.comboScale * pulse);
     } else {
-      this.comboContainer.setScale(1);
+      this.comboContainer.setScale(this.comboScale);
     }
   }
 

@@ -252,7 +252,7 @@ export class WaveAnnouncer {
 
     // Reposition current announcement if exists
     if (this.currentAnnouncement) {
-      this.currentAnnouncement.container.setPosition(width / 2, height / 2 - 50);
+      this.currentAnnouncement.container.setPosition(width / 2, this.announceY);
     }
   }
 
@@ -266,6 +266,19 @@ export class WaveAnnouncer {
   // ============================================
   // Private Methods
   // ============================================
+
+  /** Between the combo counter and the middle of the arena, where the ship usually is. */
+  private get announceY(): number {
+    return this.isCompact ? 138 : 190;
+  }
+
+  private get textScale(): number {
+    return this.isCompact ? 0.38 : 0.55;
+  }
+
+  private get isCompact(): boolean {
+    return this.screenHeight < 560;
+  }
 
   /**
    * Queue an announcement.
@@ -298,7 +311,7 @@ export class WaveAnnouncer {
   ): void {
     const style = AnnouncementStyles[type];
     const centerX = this.screenWidth / 2;
-    const centerY = this.screenHeight / 2 - 50;
+    const centerY = this.announceY;
 
     // Create container
     const container = this.scene.add.container(centerX, centerY);
@@ -309,34 +322,25 @@ export class WaveAnnouncer {
     const primaryHex = `#${style.primaryColor.toString(16).padStart(6, '0')}`;
     const secondaryHex = `#${style.secondaryColor.toString(16).padStart(6, '0')}`;
 
-    // Create glow effect (multiple layers)
-    const glowText = this.scene.add.text(0, 0, mainText, {
-      fontFamily: UIFonts.TITLE,
-      fontSize: '72px',
-      color: primaryHex,
-    });
-    glowText.setOrigin(0.5);
-    glowText.setAlpha(0.3);
-    glowText.setScale(1.1);
-    glowText.setBlendMode(Phaser.BlendModes.ADD);
-    container.add(glowText);
-
     // Main text
     const mainTextObj = this.scene.add.text(0, 0, mainText, {
-      fontFamily: UIFonts.TITLE,
+      fontFamily: UIFonts.MONO,
+      fontStyle: 'bold',
       fontSize: '64px',
       color: primaryHex,
-      stroke: style.strokeColor,
-      strokeThickness: 6,
+      // Room for the glow, which would otherwise be cut to a rectangle
+      padding: { x: 40, y: 40 },
+      shadow: { offsetX: 0, offsetY: 0, color: primaryHex, blur: 24, fill: true },
     });
     mainTextObj.setOrigin(0.5);
     container.add(mainTextObj);
 
     // Sub text (if provided)
     if (subText) {
-      const subTextObj = this.scene.add.text(0, 50, subText, {
-        fontFamily: UIFonts.TITLE,
-        fontSize: '32px',
+      const subTextObj = this.scene.add.text(0, 56, subText, {
+        fontFamily: UIFonts.MONO,
+        fontStyle: 'bold',
+        fontSize: '36px',
         color: secondaryHex,
         stroke: style.strokeColor,
         strokeThickness: 4,
@@ -347,7 +351,7 @@ export class WaveAnnouncer {
 
     // Warning icons for boss (simulated with text)
     if (type === AnnouncementType.BossIncoming) {
-      const warningLeft = this.scene.add.text(-220, 0, '!', {
+      const warningLeft = this.scene.add.text(-mainTextObj.width / 2, 0, '!', {
         fontFamily: UIFonts.TITLE,
         fontSize: '48px',
         color: '#ff6600',
@@ -357,7 +361,7 @@ export class WaveAnnouncer {
       warningLeft.setOrigin(0.5);
       container.add(warningLeft);
 
-      const warningRight = this.scene.add.text(220, 0, '!', {
+      const warningRight = this.scene.add.text(mainTextObj.width / 2, 0, '!', {
         fontFamily: UIFonts.TITLE,
         fontSize: '48px',
         color: '#ff6600',
@@ -381,7 +385,7 @@ export class WaveAnnouncer {
 
     // Initial state (for zoom-in animation)
     container.setAlpha(0);
-    container.setScale(0.3);
+    container.setScale(this.textScale * 0.3);
 
     // Store announcement
     this.currentAnnouncement = {
@@ -395,7 +399,7 @@ export class WaveAnnouncer {
     this.scene.tweens.add({
       targets: container,
       alpha: 1,
-      scale: 1,
+      scale: this.textScale,
       duration: 300,
       ease: 'Back.easeOut',
       onComplete: () => {
@@ -410,17 +414,6 @@ export class WaveAnnouncer {
           scaleX: 1.05,
           scaleY: 1.05,
           duration: 500,
-          yoyo: true,
-          repeat: -1,
-          ease: 'Sine.easeInOut',
-        });
-
-        // Glow pulsing
-        this.scene.tweens.add({
-          targets: glowText,
-          alpha: 0.5,
-          scale: 1.15,
-          duration: 600,
           yoyo: true,
           repeat: -1,
           ease: 'Sine.easeInOut',
@@ -506,7 +499,7 @@ export class WaveAnnouncer {
   private createCelebrationParticles(type: AnnouncementType): void {
     const style = AnnouncementStyles[type];
     const centerX = this.screenWidth / 2;
-    const centerY = this.screenHeight / 2 - 50;
+    const centerY = this.announceY;
 
     // Check if star particle texture exists
     if (!this.scene.textures.exists('star')) {
@@ -541,7 +534,7 @@ export class WaveAnnouncer {
    */
   private createDangerParticles(): void {
     const _centerX = this.screenWidth / 2;
-    const centerY = this.screenHeight / 2 - 50;
+    const centerY = this.announceY;
 
     // Check if fire particle texture exists
     if (!this.scene.textures.exists('fire')) {
