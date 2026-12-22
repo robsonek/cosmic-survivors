@@ -2,12 +2,6 @@
   "buildCommand": "npm run build:deploy",
   "outputDirectory": "dist",
   "framework": null,
-  "rewrites": [
-    {
-      "source": "/game/(.*)",
-      "destination": "/game/$1"
-    }
-  ],
   "headers": [
     {
       "source": "/game/(.*)",
@@ -30,6 +24,59 @@
           "value": "public, max-age=3600"
         }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/game/(.*)",
+      "destination": "/game/$1"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/play.html",
+      "destination": "/#play",
+      "permanent": true
+    },
+    {
+      "source": "/weapons.html",
+      "destination": "/#weapons",
+      "permanent": true
+    },
+    {
+      "source": "/enemies.html",
+      "destination": "/#enemies",
+      "permanent": true
+    },
+    {
+      "source": "/mechanics.html",
+      "destination": "/#upgrades",
+      "permanent": true
+    },
+    {
+      "source": "/builds.html",
+      "destination": "/#upgrades",
+      "permanent": true
+    },
+    {
+      "source": "/about.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/faq.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/media.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/changelog.html",
+      "destination": "/",
+      "permanent": true
     }
   ]
 }

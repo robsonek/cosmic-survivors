@@ -1,0 +1,168 @@
+@font-face { font-family: "Chakra Petch"; font-weight: 400; font-display: swap; src: url("../fonts/chakra-petch-400-latin.woff2") format("woff2"); }
+@font-face { font-family: "Chakra Petch"; font-weight: 700; font-display: swap; src: url("../fonts/chakra-petch-700-latin.woff2") format("woff2"); }
+
+:root {
+  --space: #05060f;
+  --panel: #0a1020;
+  --text: #dbe9ff;
+  --soft: #9fb2d3;
+  --line: #22304f;
+  --cyan: #00f0ff;
+  --gutter: max(20px, 5vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  --cut: 22px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; scroll-padding-top: 40px; background: var(--space); scrollbar-color: #2b4a78 var(--space); }
+body { font: 400 1.0625rem/1.6 "Chakra Petch", sans-serif; color: var(--text); overflow-x: clip; }
+::selection { background: var(--cyan); color: var(--space); }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px; }
+[hidden] { display: none !important; }
+img, video { display: block; width: 100%; height: auto; }
+ul, dl { list-style: none; padding: 0; }
+a { color: var(--cyan); text-underline-offset: 0.2em; text-decoration-thickness: 1px; }
+a:hover { color: #fff; }
+h1, h2, h3 { font-weight: 700; line-height: 1.1; text-wrap: balance; color: #fff; }
+h2 { font-size: clamp(1.9rem, 4.2vw, 3.25rem); letter-spacing: -0.02em; }
+h3 { font-size: 1.125rem; }
+p { max-width: 62ch; text-wrap: pretty; }
+/* The side padding also keeps the content at most 1320px wide */
+section, .bar, footer { --side: max(var(--gutter), calc((100% - 1320px) / 2)); }
+section { padding: clamp(72px, 11vw, 150px) var(--side) 0; }
+
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 16px; top: 16px; z-index: 20; background: var(--space); padding: 8px 14px; }
+
+/* Two cut corners, the shape of the upgrade cards */
+.button, .frame, .frame > *, [role=tab] {
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+/* Neon frame: the outer layer shows as the outline */
+.frame { background: var(--c); padding: 2px; }
+/* Smaller cuts where the picture shows the score in the corner */
+.boss .frame, .phone .frame { --cut: 10px; }
+
+.button { --cut: 12px; display: inline-flex; align-items: center; min-height: 54px; padding: 0 30px; font-weight: 700; font-size: 1.125rem; text-decoration: none; color: #031018; background: var(--cyan); transition: background-color .2s ease-out; }
+.button:hover { background: #fff; color: #031018; }
+.button:active { background: #9df8ff; }
+.button:focus-visible { outline-offset: -5px; outline-color: #031018; }
+.button.ghost { background: #17355a; color: #fff; }
+.button.ghost:hover { background: #255390; }
+.button.ghost:focus-visible { outline-color: #fff; }
+.button.small { min-height: 44px; padding: 0 24px; font-size: 1rem; }
+
+.bar { position: fixed; inset: 0 0 auto; z-index: 10; display: flex; align-items: center; gap: 28px; padding: 10px var(--side); background: linear-gradient(#05060ff2, #05060fcc); border-bottom: 1px solid #22304f99; }
+.bar nav { display: flex; gap: 4px; margin-left: auto; }
+.bar nav a { padding: 10px 12px; color: var(--text); text-decoration: none; }
+.bar nav a:hover { color: var(--cyan); }
+.brand { display: inline-flex; align-items: center; gap: 8px; color: #fff; font-weight: 700; font-size: 1.125rem; text-decoration: none; white-space: nowrap; }
+
+/* Ships and icons, drawn as in the game */
+.ship { overflow: visible; flex: none; }
+.ship path { fill: none; stroke: var(--c); stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; }
+.ship .hull { fill: color-mix(in srgb, var(--c) 22%, var(--space)); stroke: color-mix(in srgb, var(--c) 55%, #fff); stroke-width: 4; }
+.ship .glow { stroke-width: 12; opacity: .55; }
+.ship .wide { stroke-width: 26; opacity: .16; }
+.ship .inner { stroke-width: 3.5; opacity: .8; }
+.ship circle { fill: color-mix(in srgb, var(--c) 25%, #fff); }
+.icon { flex: none; width: 40px; height: 40px; fill: none; stroke: var(--c); stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+
+.hero { position: relative; display: grid; align-items: center; min-height: min(100svh, 900px); padding-block: 110px 60px; isolation: isolate; overflow: clip; }
+.hero > video { position: absolute; inset: 0; z-index: -2; height: 100%; object-fit: cover; object-position: 68% 50%; }
+.hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, #05060f 0%, #05060f00 22%), linear-gradient(90deg, #05060ff5 0%, #05060fe0 34%, #05060f00 66%); }
+.hero h1 { font-size: clamp(3rem, 8vw, 6rem); line-height: .92; letter-spacing: -0.035em; max-width: 8ch; }
+.hero p { margin-top: 24px; max-width: 40ch; font-size: 1.2rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
+.hero .fine { font-size: 1rem; color: var(--soft); }
+
+.intro { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px 60px; align-items: end; margin-bottom: clamp(32px, 5vw, 60px); }
+.intro p, .choice p, .phone p, .boss p { color: var(--soft); }
+
+.arsenal { display: grid; grid-template-columns: minmax(250px, 340px) 1fr; gap: 0 clamp(24px, 4vw, 60px); align-items: start; }
+[role=tablist] { display: grid; gap: 6px; }
+[role=tab] { --cut: 14px; display: flex; align-items: center; gap: 16px; padding: 14px 20px; font: 700 1.2rem/1.2 "Chakra Petch", sans-serif; text-align: left; color: var(--soft); background: transparent; border: 0; cursor: pointer; transition: background-color .2s ease-out, color .2s ease-out; }
+[role=tab]:hover { color: #fff; background: var(--panel); }
+[role=tab][aria-selected=true] { color: #fff; background: color-mix(in srgb, var(--c) 22%, var(--space)); }
+[role=tab]:focus-visible { outline-offset: -4px; }
+[role=tabpanel] > p { margin-top: 22px; font-size: 1.15rem; }
+[role=tabpanel] dl { display: flex; flex-wrap: wrap; gap: 6px 40px; margin-top: 10px; }
+[role=tabpanel] dl div { display: flex; gap: 10px; }
+[role=tabpanel] dt { color: var(--soft); }
+[role=tabpanel] dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.boss { display: grid; grid-template-columns: 1.7fr 1fr; gap: clamp(24px, 4vw, 64px); align-items: center; }
+.boss + .boss { margin-top: clamp(40px, 6vw, 84px); }
+.boss.flip { grid-template-columns: 1fr 1.7fr; }
+.boss.flip .frame { order: 2; }
+.boss h3 { font-size: clamp(1.7rem, 3vw, 2.4rem); color: color-mix(in srgb, var(--c) 78%, #fff); margin-bottom: 14px; }
+
+.enemies ul { display: grid; grid-template-columns: repeat(5, 1fr); gap: 56px 28px; }
+.enemies li { display: grid; grid-template-rows: 130px auto; justify-items: center; gap: 18px; text-align: center; }
+.enemies .ship { align-self: center; }
+.enemies li p, .upgrades li p { margin-top: 4px; font-size: 1rem; line-height: 1.45; color: var(--soft); }
+
+.choice { display: grid; grid-template-columns: 1fr 1.25fr; gap: clamp(28px, 5vw, 70px); align-items: center; }
+.choice p { margin-top: 18px; }
+.upgrades ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 30px 36px; margin-top: clamp(44px, 6vw, 76px); }
+.upgrades li { display: flex; gap: 16px; align-items: flex-start; }
+
+.run dl { display: grid; grid-template-columns: 1fr 1fr; gap: 34px 60px; margin-top: 40px; }
+.run dt { font-weight: 700; font-size: 1.3rem; color: #ffe14d; }
+.run dd { margin-top: 6px; max-width: 54ch; color: var(--soft); }
+
+.phone { display: grid; grid-template-columns: 1.5fr 1fr; gap: clamp(24px, 4vw, 64px); align-items: center; }
+.phone p { margin-top: 16px; }
+.keys { margin-top: clamp(56px, 8vw, 100px); }
+.keys dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 60px; margin-top: 28px; }
+.keys dl div { display: grid; grid-template-columns: 170px 1fr; gap: 16px; align-items: center; min-height: 58px; border-bottom: 1px solid var(--line); }
+.keys dt { display: flex; gap: 5px; font-weight: 700; }
+kbd { display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 9px; font: 700 1rem/1 "Chakra Petch", sans-serif; color: var(--cyan); border: 1px solid #2d6f8a; }
+
+.play { padding-bottom: clamp(80px, 11vw, 150px); }
+.play p { margin-top: 18px; color: var(--soft); }
+.scroll { overflow-x: auto; margin-top: 36px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 18px 20px 18px 0; text-align: left; border-bottom: 1px solid var(--line); }
+thead th { padding-block: 8px; font-weight: 400; color: var(--soft); white-space: nowrap; }
+tbody th { font-size: 1.4rem; }
+tbody td { font-size: 1.15rem; }
+.go { text-align: right; padding-right: 0; white-space: nowrap; color: var(--soft); }
+.go a { display: inline-block; padding: 8px 0; font-weight: 700; }
+
+footer { display: flex; flex-wrap: wrap; gap: 14px 40px; justify-content: space-between; align-items: center; padding: 34px var(--side) max(34px, env(safe-area-inset-bottom)); }
+footer p { color: var(--soft); }
+
+@media (max-width: 900px) {
+  .bar nav { display: none; }
+  .bar .button { margin-left: auto; }
+  .intro, .choice, .phone, .boss, .boss.flip, .run dl, .keys dl { grid-template-columns: minmax(0, 1fr); }
+  .boss.flip .frame { order: 0; }
+  .hero { min-height: min(100svh, 860px); align-items: end; padding-bottom: 36px; }
+  .hero > video { object-position: 70% 0; height: 72%; }
+  .hero::before { background: linear-gradient(0deg, #05060f 34%, #05060fd9 54%, #05060f00 78%); }
+  .arsenal { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  [role=tablist] { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  [role=tab] { --cut: 10px; flex-direction: column; gap: 6px; padding: 12px 4px; font-size: .8125rem; text-align: center; }
+  .enemies ul { grid-template-columns: 1fr 1fr; gap: 26px 32px; }
+  .enemies li { grid-template-rows: none; grid-template-columns: 130px 1fr; align-items: center; justify-items: start; text-align: left; }
+  .enemies .ship { justify-self: center; }
+}
+@media (max-width: 640px) {
+  .enemies ul { grid-template-columns: 1fr; gap: 14px; }
+  .keys dl div { grid-template-columns: 150px 1fr; }
+  .actions .button { flex: 1 1 auto; justify-content: center; }
+  .button { padding-inline: 20px; }
+  /* Each level becomes a block, so its link is visible without scrolling sideways */
+  thead { display: none; }
+  table, tbody { display: block; }
+  tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+  tbody th, tbody td { padding: 0; border: 0; }
+  tbody th { align-self: center; }
+  tbody .go { grid-area: 1 / 2; }
+  tbody td[data-label] { display: flex; justify-content: space-between; font-size: 1rem; font-weight: 700; }
+  tbody td[data-label]::before { content: attr(data-label); font-weight: 400; color: var(--soft); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+}

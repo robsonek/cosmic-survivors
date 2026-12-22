@@ -1,16 +1,16 @@
 {
   "name": "cosmic-survivors",
   "version": "0.1.0",
-  "description": "Bullet Heaven/Roguelite multiplayer game",
+  "description": "Neon space survival game for the browser",
   "type": "module",
   "engines": {
     "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
     "dev": "vite",
-    "dev:website": "cd website && python3 -m http.server 8080",
+    "dev:website": "npm run build:deploy && python3 -m http.server 8080 -d dist",
     "build": "tsc && vite build",
-    "build:deploy": "rm -rf dist && tsc && vite build && cp -r website/* dist/",
+    "build:deploy": "rm -rf dist && tsc && vite build && cp -r website/* dist/ && node scripts/build-website.mjs dist",
     "preview": "vite preview",
     "test": "vitest",
     "test:unit": "vitest run --dir tests/unit",
@@ -22,8 +22,7 @@
     "game",
     "bullet-heaven",
     "roguelite",
-    "phaser",
-    "multiplayer"
+    "phaser"
   ],
   "author": "",
   "license": "MIT",

@@ -99,8 +99,16 @@ export class MobileInputAdapter {
 
   /** Reposition the touch controls after a canvas resize. */
   layout(width: number, height: number): void {
+    this.joystick.layout(height);
     this.abilityButtons.layout(width, height);
     this.pauseButton.layout(width);
+  }
+
+  /** The controls would cover the summary after death. */
+  hideControls(): void {
+    this.joystick.setVisible(false);
+    this.abilityButtons.setVisible(false);
+    this.pauseButton.setVisible(false);
   }
 
   destroy(): void {

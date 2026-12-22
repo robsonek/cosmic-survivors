@@ -12,6 +12,10 @@ export interface BotView {
   hpRatio: number;
   enemies: readonly Point[];
   enemyProjectiles: readonly Point[];
+  /** Spots a boss is about to blow up. */
+  strikes?: readonly (Point & { radius: number })[];
+  /** Closest point of every boss laser, also while it only takes aim. */
+  lasers?: readonly Point[];
   pickups: readonly Point[];
   bounds: { width: number; height: number };
 }
@@ -34,6 +38,10 @@ const CENTER_PULL_Y = 1 / 40000;
 const MIN_FORCE = 0.0008;
 /** Pull towards the closest pickup; a threat within about 150 px outweighs it. */
 const PICKUP_PULL = 0.0065;
+/** Stronger than everything else: leaving a marked spot comes first. */
+const STRIKE_PUSH = 0.05;
+const STRIKE_MARGIN = 30;
+const LASER_PUSH = 3;
 
 export function decideBotMove(view: BotView): BotDecision {
   const { player, bounds } = view;
@@ -65,6 +73,22 @@ export function decideBotMove(view: BotView): BotDecision {
     const dist = Math.hypot(shot.x - player.x, shot.y - player.y);
     flee(shot, dist);
     if (dist < 200) nearbyShots++;
+  }
+
+  for (const strike of view.strikes ?? []) {
+    const dist = Math.hypot(strike.x - player.x, strike.y - player.y);
+    if (dist >= strike.radius + STRIKE_MARGIN) continue;
+    // A strike is aimed at the bot itself, so there may be no direction yet: go for the center
+    const [toX, toY] = dist > 1
+      ? [player.x - strike.x, player.y - strike.y]
+      : [bounds.width / 2 - player.x || 1, bounds.height / 2 - player.y];
+    const length = Math.hypot(toX, toY);
+    forceX += (toX / length) * STRIKE_PUSH;
+    forceY += (toY / length) * STRIKE_PUSH;
+  }
+  for (const laser of view.lasers ?? []) {
+    const dist = Math.hypot(laser.x - player.x, laser.y - player.y);
+    for (let i = 0; i < LASER_PUSH; i++) flee(laser, dist);
   }
 
   let pickup: Point | null = null;

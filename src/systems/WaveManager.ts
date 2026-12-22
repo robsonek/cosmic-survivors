@@ -227,7 +227,7 @@ export const BOSS_TYPES: Record<string, IEnemyType> = {
         id: 'mothership',
         name: 'Mothership',
         texture: 'boss_mothership',
-        hp: 1500,         // 2.5x (było 600)
+        hp: 2200,
         speed: 30,
         damage: 25,       // 2x (było 12)
         xpValue: 1000,

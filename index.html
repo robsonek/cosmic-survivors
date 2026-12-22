@@ -18,35 +18,30 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background-color: #0a0a0f;
+      background-color: #05060f;
       position: fixed;
       top: 0;
       left: 0;
     }
+    /* Exactly the visible area without notches. Not 100vh: on iPhones it ignores the
+       browser bars. No padding either: Phaser measures the element including it.
+       Phaser also centers the canvas, so nothing here may center it again. */
     #game-container {
-      width: 100%;
-      height: 100%;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      /* Safe area for notched phones */
-      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      position: fixed;
+      top: env(safe-area-inset-top, 0px);
+      right: env(safe-area-inset-right, 0px);
+      bottom: env(safe-area-inset-bottom, 0px);
+      left: env(safe-area-inset-left, 0px);
+    }
+    @supports (height: 100dvh) {
+      #game-container {
+        bottom: auto;
+        height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      }
     }
     canvas {
       display: block;
       touch-action: none;
-    }
-    /* Mobile: ensure canvas fills viewport without distortion */
-    @media (hover: none) and (pointer: coarse) {
-      #game-container {
-        width: 100vw;
-        height: 100vh;
-      }
-    }
-    /* Fullscreen: fill entire screen, no safe area padding */
-    :fullscreen #game-container,
-    :-webkit-full-screen #game-container {
-      padding: 0;
     }
     #loading {
       position: fixed;

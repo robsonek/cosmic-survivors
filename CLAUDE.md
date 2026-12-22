@@ -357,8 +357,10 @@ Laserem gracz celuje sam (`WeaponManager.ts`), pozostałe bronie strzelają auto
 ### Bossy
 | Boss | HP | Ataki |
 |------|-----|-------|
-| Mothership | 1500 | Bullet Hell, Summon Minions |
-| Destroyer | 3000 | Laser Sweep, Ground Slam, Enrage |
+| Mothership | 2200 | Pierścienie pocisków, spirala, przywoływanie dronów |
+| Destroyer | 3000 | Seria uderzeń w miejsce gracza, obracający się laser |
+
+Boss pojawia się co 7 fal, a jego HP rośnie z falami. Logika ataków jest w `src/systems/BossFight.ts` (bez Phasera; liczby w tabeli `ATTACKS`), a rysowanie ostrzeżeń, ataków i paska życia w `src/visuals/BossVisuals.ts`. Każdy atak poprzedza ostrzeżenie. Boss traci najwyżej 5% maksymalnego HP na sekundę (`MAX_HP_LOSS_PER_SECOND`), więc walka trwa co najmniej ok. 20 s. Poniżej 35% HP boss wpada w szał: krótsze przerwy i mocniejsze ataki (Destroyer dostaje też pierścienie). Zabity boss zawsze zostawia power-up i usuwa wrogie pociski. `src/systems/BossSystem.ts` to stary, niepodłączony kod.
 
 ### Elite Modifiers (5% spawn chance, 3x XP)
 - **Vampiric** - Leczy się przy trafieniu
@@ -445,6 +447,7 @@ Wartości wszystkich ulepszeń są w jednej tabeli `src/systems/upgradeValues.ts
 npm run dev          # Start dev server (port 3000)
 npm run build        # Production build
 npm run preview      # Preview production build
+npm run dev:website  # Build game + website, serve on port 8080
 
 # Type checking
 npm run typecheck    # tsc --noEmit
@@ -457,6 +460,12 @@ npm run test:integration  # Integration tests
 # Linting
 npm run lint         # ESLint
 ```
+
+---
+
+## Strona internetowa
+
+Jedna strona: `website/index.html`. Statki, ikony, liczby broni, ulepszeń i poziomów trudności wstawia przy buildzie `scripts/build-website.mjs` w miejsca `<!--=nazwa-->`, prosto z kodu gry. Strona opisuje tylko to, co naprawdę działa w grze. Nagrania w `website/media/` pochodzą z gry.
 
 ---
 

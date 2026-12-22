@@ -35,6 +35,19 @@ describe('decideBotMove', () => {
     expect(decision.moveX).toBe(1);
   });
 
+  it('leaves a spot marked by a boss, even when it stands in its middle', () => {
+    const strike = { x: 640, y: 360, radius: 130 };
+    const centered = decideBotMove(view({ strikes: [strike] }));
+    expect(Math.hypot(centered.moveX, centered.moveY)).toBeCloseTo(1);
+    const enemies = [{ x: 540, y: 360 }];
+    expect(decideBotMove(view({ player: { x: 600, y: 360 }, strikes: [strike], enemies })).moveX).toBeLessThan(0);
+    expect(decideBotMove(view({ player: { x: 900, y: 360 }, strikes: [strike], bounds: { width: 1800, height: 720 } })).moveX).toBe(0);
+  });
+
+  it('keeps away from a laser', () => {
+    expect(decideBotMove(view({ lasers: [{ x: 640, y: 300 }] })).moveY).toBeGreaterThan(0);
+  });
+
   it('uses the shield only when hurt and in danger', () => {
     const enemies = [{ x: 700, y: 360 }];
     expect(decideBotMove(view({ enemies })).shield).toBe(false);
