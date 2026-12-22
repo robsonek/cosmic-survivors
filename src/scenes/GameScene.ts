@@ -6,7 +6,7 @@
 import * as Phaser from 'phaser';
 import { getUpgradeSystem, IUpgrade } from '../systems/UpgradeSystem';
 import { weaponManager, IWeaponInstance } from '../systems/WeaponManager';
-import { waveManager, type IWaveConfig } from '../systems/WaveManager';
+import { BOSS_TYPES, ENEMY_TYPES, waveManager, type IWaveConfig } from '../systems/WaveManager';
 import { UpgradeSelectionUI } from '../ui/UpgradeSelectionUI';
 import { MiniMap, type MiniMapEntity } from '../ui/hud/MiniMap';
 import { WaveAnnouncer } from '../ui/WaveAnnouncer';
@@ -38,6 +38,8 @@ import {
 } from '../systems/HazardSystem';
 import { difficultySystem, DifficultyMode } from '../systems/DifficultySystem';
 import { getBotOptions, getGameMode } from '../shared/utils/urlParams';
+import { NeonBackground } from '../visuals/NeonBackground';
+import { GLOW_KEY, SHIP_SIZE, SHIP_SPRITE_SCALE, createGlowTexture, createShipTextures } from '../visuals/NeonShips';
 import { decideBotMove, type BotDecision } from '../systems/BotPlayer';
 import { isMobile, MobileInputAdapter } from '../mobile';
 import { BASE_PLAYER_STATS, computePlayerStats } from '../systems/PlayerStats';
@@ -58,6 +60,9 @@ const MAX_XP_ORBS = 150;
 const BOSS_DISPLAY_SCALE = 0.6;
 /** Fan angle between extra projectiles of weapons without their own spread. */
 const EXTRA_PROJECTILE_SPREAD = 6;
+const PLAYER_SCALE = 0.8;
+/** Smaller ships would be hard to see as outlines. */
+const MIN_SHIP_SCALE = 0.7;
 const SHIELD_DURATION = 3;
 /** Long enough to see which upgrade the bot takes. */
 const BOT_PICK_DELAY_MS = 900;
@@ -77,7 +82,6 @@ interface Enemy extends Phaser.GameObjects.Sprite {
   behaviorTimer: number;
   facing: number;
   hitRadius: number;
-  baseTint: number;
   isDead: boolean;
   shieldArc?: Phaser.GameObjects.Graphics;
   dashTarget?: { x: number; y: number };
@@ -199,9 +203,10 @@ export class GameScene extends Phaser.Scene {
   private timeText!: Phaser.GameObjects.Text;
   private hpBar!: Phaser.GameObjects.Graphics;
   private xpBar!: Phaser.GameObjects.Graphics;
-  private starfield!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private thruster!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private lastPlayerPos = { x: 0, y: 0 };
   private deathEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
-  private background!: Phaser.GameObjects.TileSprite;
+  private background!: NeonBackground;
   private difficultyText!: Phaser.GameObjects.Text;
   private gameModeText!: Phaser.GameObjects.Text;
 
@@ -245,20 +250,6 @@ export class GameScene extends Phaser.Scene {
   private readonly handleComboEventBound = (event: IComboEvent): void => this.handleComboEvent(event);
 
   preload(): void {
-    this.load.image('player', 'assets/sprites/player.png');
-    this.load.image('enemy_drone', 'assets/sprites/enemyRed1.png');
-    this.load.image('enemy_charger', 'assets/sprites/enemyRed2.png');
-    this.load.image('enemy_tank', 'assets/sprites/enemyGreen3.png');
-    this.load.image('enemy_shooter', 'assets/sprites/enemyBlue2.png');
-    this.load.image('enemy_swarm', 'assets/sprites/enemyRed4.png');
-    this.load.image('enemy_splitter', 'assets/sprites/enemyGreen1.png');
-    this.load.image('enemy_splitter_mini', 'assets/sprites/enemyGreen4.png');
-    this.load.image('enemy_teleporter', 'assets/sprites/enemyBlue4.png');
-    this.load.image('enemy_shielder', 'assets/sprites/enemyBlue5.png');
-    this.load.image('enemy_exploder', 'assets/sprites/enemyRed5.png');
-    this.load.image('enemy_healer', 'assets/sprites/enemyGreen5.png');
-    this.load.image('boss_mothership', 'assets/sprites/enemyBlack5.png');
-    this.load.image('boss_destroyer', 'assets/sprites/enemyBlack3.png');
     this.load.image('projectile_laser', 'assets/sprites/projectiles/laserBlue01.png');
     this.load.image('laser_green', 'assets/sprites/projectiles/laserGreen11.png');
     this.load.image('laser_red', 'assets/sprites/projectiles/laserRed01.png');
@@ -266,7 +257,6 @@ export class GameScene extends Phaser.Scene {
     this.load.image('xp_orb_large', 'assets/sprites/powerupBlue.png');
     this.load.image('star', 'assets/particles/star1.png');
     this.load.image('fire', 'assets/particles/fire08.png');
-    this.load.image('bg_purple', 'assets/backgrounds/darkPurple.png');
     this.load.audio('sfx_laser', 'assets/audio/sfx_laser1.ogg');
     this.load.audio('sfx_hit', 'assets/audio/sfx_zap.ogg');
     this.load.audio('sfx_powerup', 'assets/audio/sfx_shieldUp.ogg');
@@ -351,16 +341,14 @@ export class GameScene extends Phaser.Scene {
     this.resetAbilities();
     this.contactDamageCooldown = 0;
 
-    // Background
-    this.background = this.add.tileSprite(
-      0, 0,
-      this.cameras.main.width * 2,
-      this.cameras.main.height * 2,
-      'bg_purple'
-    ).setOrigin(0, 0).setScrollFactor(0).setDepth(-10);
-
-    // Starfield
-    this.createStarfield();
+    this.background = new NeonBackground(this, this.cameras.main.width, this.cameras.main.height);
+    createShipTextures(this, [
+      { key: 'player', scale: PLAYER_SCALE, facesDown: false },
+      ...Object.values(ENEMY_TYPES).map((type) => ({ key: type.texture, scale: Math.max(MIN_SHIP_SCALE, type.scale), facesDown: true })),
+      ...Object.values(BOSS_TYPES).map((type) => (
+        { key: type.texture, scale: type.scale * BOSS_DISPLAY_SCALE, facesDown: true }
+      )),
+    ]);
 
     // Shared by all deaths, so killing a crowd does not create an emitter per enemy
     this.deathEmitter = this.add.particles(0, 0, 'fire', {
@@ -377,7 +365,8 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.centerX,
       this.cameras.main.centerY,
       'player'
-    ).setScale(0.8).setDepth(10);
+    ).setScale(SHIP_SPRITE_SCALE).setDepth(10);
+    this.createThruster();
 
     // Initialize power-up system with scene and player
     powerUpSystem.init(this);
@@ -529,9 +518,7 @@ export class GameScene extends Phaser.Scene {
     const h = gameSize.height;
     const mob = this.isMobileDevice;
 
-    this.background.setSize(w * 2, h * 2);
-    this.starfield.destroy();
-    this.createStarfield();
+    this.background.resize(w, h);
 
     this.levelText.setPosition(10, h - 35);
     this.timeText.setX(mob ? w - 130 : w - 100);
@@ -798,19 +785,31 @@ export class GameScene extends Phaser.Scene {
     this.stats = { ...BASE_PLAYER_STATS, hp: BASE_PLAYER_STATS.maxHp };
   }
 
-  private createStarfield(): void {
-    this.starfield = this.add.particles(0, 0, 'star', {
-      x: { min: 0, max: this.cameras.main.width },
-      y: -10,
-      lifespan: 8000,
-      speedY: { min: 30, max: 80 },
-      scale: { min: 0.1, max: 0.3 },
-      alpha: { start: 0.8, end: 0 },
-      quantity: 1,
-      frequency: 200,
+  private createThruster(): void {
+    this.lastPlayerPos = { x: this.player.x, y: this.player.y };
+    createGlowTexture(this);
+    this.thruster = this.add.particles(0, 0, GLOW_KEY, {
+      lifespan: 280,
+      frequency: 12,
+      quantity: 2,
+      speed: { min: 60, max: 130 },
+      angle: { onEmit: () => this.player.angle + 90 + Phaser.Math.Between(-10, 10) },
+      scale: { start: 0.4, end: 0.05 },
+      alpha: { start: 0.7, end: 0 },
+      tint: [0x00f0ff, 0x4d7dff, 0xff2bd6],
       blendMode: Phaser.BlendModes.ADD,
-    });
-    this.starfield.setDepth(-5);
+    }).setDepth(9);
+  }
+
+  /** Keep the flame behind the ship; it burns only while the player moves. */
+  private updateThruster(): void {
+    const { x, y, rotation } = this.player;
+    const moved = Phaser.Math.Distance.Between(x, y, this.lastPlayerPos.x, this.lastPlayerPos.y) > 0.5;
+    this.lastPlayerPos = { x, y };
+    this.thruster.emitting = moved;
+    const tail = SHIP_SIZE * PLAYER_SCALE * 0.35;
+    this.thruster.particleX = x - Math.sin(rotation) * tail;
+    this.thruster.particleY = y + Math.cos(rotation) * tail;
   }
 
   private createUI(): void {
@@ -934,16 +933,18 @@ export class GameScene extends Phaser.Scene {
       rarity: u.rarity || 'common',
     }));
 
+    let botPick: Phaser.Time.TimerEvent | null = null;
     this.upgradeUI.showUpgrades(uiUpgrades, (selected) => {
       this.upgradeSystem.selectUpgrade(selected.id);
       this.applyUpgrades();
       this.isSelectingUpgrade = false;
+      botPick?.remove();
       this.clearAbilityKeys();
       if (this.pendingLevelUps > 0) this.showUpgradeSelection();
     });
 
     if (this.bot.enabled) {
-      this.time.delayedCall(BOT_PICK_DELAY_MS, () => {
+      botPick = this.time.delayedCall(BOT_PICK_DELAY_MS, () => {
         this.upgradeUI.selectCard(Phaser.Math.Between(0, upgrades.length - 1));
       });
     }
@@ -1045,7 +1046,6 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    this.background.tilePositionY -= 30 * dt;
     this.updateBot();
     this.handleInput(dt);
     this.handleAbilityInput();
@@ -1072,6 +1072,8 @@ export class GameScene extends Phaser.Scene {
     // Update crosshair and player rotation towards cursor
     this.updateCrosshair();
     this.updatePlayerRotation();
+    this.updateThruster();
+    this.background.update(dt, this.player.x, this.player.y);
 
     // Regen
     if (this.stats.regenRate > 0) {
@@ -1188,7 +1190,7 @@ export class GameScene extends Phaser.Scene {
       const trailY = Phaser.Math.Linear(this.dashStartPos.y, this.dashTarget.y, t);
 
       const trail = this.add.sprite(trailX, trailY, 'player');
-      trail.setScale(0.8);
+      trail.setScale(SHIP_SPRITE_SCALE);
       trail.setAlpha(0.5 - t * 0.4);
       trail.setTint(0x00ffff);
       trail.setDepth(9);
@@ -1196,7 +1198,7 @@ export class GameScene extends Phaser.Scene {
       this.tweens.add({
         targets: trail,
         alpha: 0,
-        scale: 0.4,
+        scale: SHIP_SPRITE_SCALE / 2,
         duration: 200,
         delay: i * 30,
         onComplete: () => trail.destroy()
@@ -1690,7 +1692,8 @@ export class GameScene extends Phaser.Scene {
 
     const enemy = this.add.sprite(x, y, data.texture) as Enemy;
     enemy.uid = this.nextEnemyUid++;
-    enemy.setScale(data.scale * (isBoss ? BOSS_DISPLAY_SCALE : 1));
+    // The texture is already drawn at the size of this enemy type
+    enemy.setScale(SHIP_SPRITE_SCALE);
     enemy.enemyId = data.id;
     enemy.speed = data.speed * difficultySystem.getEnemySpeedMultiplier();
     enemy.hp = Math.ceil(data.hp * difficultySystem.getEnemyHpMultiplier());
@@ -1700,11 +1703,9 @@ export class GameScene extends Phaser.Scene {
     enemy.behavior = data.behavior;
     enemy.behaviorTimer = 0;
     enemy.facing = Phaser.Math.Angle.Between(x, y, this.player.x, this.player.y);
-    enemy.hitRadius = Math.max(40, Math.min(enemy.displayWidth, enemy.displayHeight) * 0.45);
+    enemy.hitRadius = Math.max(40, SHIP_SIZE * data.scale * (isBoss ? BOSS_DISPLAY_SCALE : 1) * 0.45);
     enemy.isBoss = isBoss;
     enemy.isDead = false;
-    enemy.baseTint = isBoss ? 0xff00ff : 0xffffff;
-    enemy.setTint(enemy.baseTint);
 
     if (enemy.behavior === 'shield') {
       enemy.shieldArc = this.add.graphics();
@@ -1973,7 +1974,7 @@ export class GameScene extends Phaser.Scene {
 
     enemy.setTint(flashColor).setTintMode(Phaser.TintModes.FILL);
     this.time.delayedCall(60, () => {
-      if (enemy.active) enemy.setTint(enemy.baseTint).setTintMode(Phaser.TintModes.MULTIPLY);
+      if (enemy.active) enemy.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
     });
   }
 
