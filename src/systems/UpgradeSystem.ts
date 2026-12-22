@@ -372,7 +372,9 @@ export class UpgradeSystem {
             return [...available];
         }
 
-        const evolutions = available.filter(u => isEvolutionId(u.id)).slice(0, count);
+        // With more evolutions than cards, leave out random ones, so that each can come up
+        const evolutions = available.filter(u => isEvolutionId(u.id));
+        while (evolutions.length > count) evolutions.splice(Math.floor(Math.random() * evolutions.length), 1);
         const weightedUpgrades = available.filter(u => !isEvolutionId(u.id)).map(upgrade => ({
             upgrade,
             weight: this.cardWeight(upgrade)

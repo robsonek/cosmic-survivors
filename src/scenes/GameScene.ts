@@ -2097,7 +2097,7 @@ export class GameScene extends Phaser.Scene {
         } else if (taken >= 1) {
           this.damageNumbers.showDamage(enemy.x, enemy.y, taken, proj.isCritical, enemy.uid);
         }
-        const blast = Math.max(this.stats.explosionRadius, proj.blastRadius);
+        const blast = Math.max(this.stats.explosionRadius, proj.blastRadius * this.stats.areaMultiplier);
         if (blast > 0) this.explodeProjectile(proj, enemy, blast);
 
         if (proj.piercing > 0) {
