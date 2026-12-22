@@ -119,7 +119,7 @@ website/            # Promotional website (10 HTML pages)
 
 ## License
 
-MIT
+[MIT](LICENSE)
 
 ## Built With AI
 
