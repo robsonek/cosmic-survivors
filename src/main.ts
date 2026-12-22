@@ -122,7 +122,7 @@ async function main(): Promise<void> {
       width: gameWidth,
       height: gameHeight,
       parent: 'game-container',
-      backgroundColor: '#0a0a1a',
+      backgroundColor: '#05060f',
       physics: {
         default: 'arcade',
         arcade: {

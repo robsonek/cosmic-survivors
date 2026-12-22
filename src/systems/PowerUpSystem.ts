@@ -154,6 +154,7 @@ export const POWER_UP_COLLECT_RADIUS = 40;
  */
 export class PowerUpSystem {
   private scene: Phaser.Scene | null = null;
+  private notifier?: (title: string, description: string, color: number) => void;
 
   // Active power-ups on the player
   private activePowerUps: Map<PowerUpType, IActivePowerUp> = new Map();
@@ -235,6 +236,11 @@ export class PowerUpSystem {
   /**
    * Destroy the HUD.
    */
+  /** Where to show the message about a collected power-up. */
+  setNotifier(notifier: (title: string, description: string, color: number) => void): void {
+    this.notifier = notifier;
+  }
+
   setHUDPosition(x: number, y: number): void {
     this.hudContainer?.setPosition(x, y);
   }
@@ -847,58 +853,7 @@ export class PowerUpSystem {
    * Show power-up notification.
    */
   private showPowerUpNotification(definition: IPowerUpDefinition): void {
-    if (!this.scene) return;
-
-    const colorHex = `#${definition.color.toString(16).padStart(6, '0')}`;
-
-    const text = this.scene.add.text(
-      this.scene.cameras.main.centerX,
-      this.scene.cameras.main.centerY - 100,
-      definition.name.toUpperCase(),
-      {
-        fontFamily: 'monospace',
-        fontSize: '28px',
-        color: colorHex,
-        stroke: '#000000',
-        strokeThickness: 4,
-      }
-    ).setOrigin(0.5).setDepth(200).setAlpha(0);
-
-    const descText = this.scene.add.text(
-      this.scene.cameras.main.centerX,
-      this.scene.cameras.main.centerY - 65,
-      definition.description,
-      {
-        fontFamily: 'monospace',
-        fontSize: '14px',
-        color: '#ffffff',
-        stroke: '#000000',
-        strokeThickness: 2,
-      }
-    ).setOrigin(0.5).setDepth(200).setAlpha(0);
-
-    // Animate in
-    this.scene.tweens.add({
-      targets: [text, descText],
-      alpha: 1,
-      y: '-=20',
-      duration: 200,
-      ease: 'Power2',
-    });
-
-    // Animate out after delay
-    this.scene.time.delayedCall(1500, () => {
-      this.scene!.tweens.add({
-        targets: [text, descText],
-        alpha: 0,
-        y: '-=30',
-        duration: 300,
-        onComplete: () => {
-          text.destroy();
-          descText.destroy();
-        },
-      });
-    });
+    this.notifier?.(definition.name.toUpperCase(), definition.description, definition.color);
   }
 
   /**
