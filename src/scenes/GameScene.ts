@@ -982,6 +982,7 @@ export class GameScene extends Phaser.Scene {
       hpRatio: this.stats.hp / this.stats.maxHp,
       enemies: this.enemies,
       enemyProjectiles: this.projectiles.filter((proj) => proj.isEnemy),
+      pickups: this.xpOrbs,
       bounds: { width: this.cameras.main.width, height: this.cameras.main.height },
     });
     if (this.botMove.shield) this.useShield();

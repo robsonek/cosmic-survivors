@@ -7,6 +7,7 @@ const view = (overrides: Partial<BotView> = {}): BotView => ({
   hpRatio: 1,
   enemies: [],
   enemyProjectiles: [],
+  pickups: [],
   bounds: { width: 1280, height: 720 },
   ...overrides,
 });
@@ -21,6 +22,12 @@ describe('decideBotMove', () => {
     const decision = decideBotMove(view({ enemies: [{ x: 900, y: 360 }, near, { x: -20, y: 360 }] }));
     expect(decision.moveX).toBeLessThan(0);
     expect(decision.target).toBe(near);
+  });
+
+  it('collects pickups, unless an enemy is close', () => {
+    const pickups = [{ x: 900, y: 360 }];
+    expect(decideBotMove(view({ pickups })).moveX).toBeGreaterThan(0);
+    expect(decideBotMove(view({ pickups, enemies: [{ x: 720, y: 360 }] })).moveX).toBeLessThan(0);
   });
 
   it('uses the shield only when hurt and in danger', () => {

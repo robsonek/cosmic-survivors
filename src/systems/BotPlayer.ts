@@ -12,6 +12,7 @@ export interface BotView {
   hpRatio: number;
   enemies: readonly Point[];
   enemyProjectiles: readonly Point[];
+  pickups: readonly Point[];
   bounds: { width: number; height: number };
 }
 
@@ -31,6 +32,8 @@ const CENTER_PULL_X = 1 / 60000;
 const CENTER_PULL_Y = 1 / 40000;
 /** Below this the forces roughly cancel out and moving would only cause jitter. */
 const MIN_FORCE = 0.0008;
+/** Pull towards the closest pickup; a threat within about 150 px outweighs it. */
+const PICKUP_PULL = 0.0065;
 
 export function decideBotMove(view: BotView): BotDecision {
   const { player, bounds } = view;
@@ -62,6 +65,20 @@ export function decideBotMove(view: BotView): BotDecision {
     const dist = Math.hypot(shot.x - player.x, shot.y - player.y);
     flee(shot, dist);
     if (dist < 200) nearbyShots++;
+  }
+
+  let pickup: Point | null = null;
+  let pickupDist = Infinity;
+  for (const item of view.pickups) {
+    const dist = Math.hypot(item.x - player.x, item.y - player.y);
+    if (dist < pickupDist) {
+      pickupDist = dist;
+      pickup = item;
+    }
+  }
+  if (pickup && pickupDist > 1) {
+    forceX += ((pickup.x - player.x) / pickupDist) * PICKUP_PULL;
+    forceY += ((pickup.y - player.y) / pickupDist) * PICKUP_PULL;
   }
 
   const force = Math.hypot(forceX, forceY);
