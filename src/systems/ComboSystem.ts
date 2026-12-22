@@ -80,6 +80,9 @@ const MAX_COMBO_MULTIPLIER = 10;
 /** Base XP bonus per kill in combo (percentage) */
 const BASE_XP_BONUS_PERCENT = 0.05; // 5% per combo level
 
+/** Without a cap a long combo multiplies XP many times over */
+const MAX_XP_BONUS_PERCENT = 1;
+
 /** Combo milestones configuration */
 const COMBO_MILESTONES: IComboMilestone[] = [
   {
@@ -213,7 +216,9 @@ export class ComboSystem {
 
     // Calculate XP bonus
     const multiplier = this.getMultiplier();
-    const xpBonus = Math.floor(baseXPValue * BASE_XP_BONUS_PERCENT * (this._count - 1));
+    const xpBonus = Math.floor(
+      baseXPValue * Math.min(MAX_XP_BONUS_PERCENT, BASE_XP_BONUS_PERCENT * (this._count - 1))
+    );
     this._totalXPBonus += xpBonus;
 
     // Check for milestones

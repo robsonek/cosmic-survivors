@@ -3,6 +3,8 @@
  * Upgrade ids must match the definitions in UpgradeSystem.
  */
 
+import { GLASS_CANNON_HP_PENALTY, upgradeValue, type UpgradeId } from './upgradeValues';
+
 export interface PlayerStats {
   maxHp: number;
   speed: number;
@@ -49,57 +51,56 @@ export const BASE_PLAYER_STATS: Readonly<PlayerStats> = {
   areaMultiplier: 1,
 };
 
-/** Applied after all additive bonuses, so pick order does not matter. */
-type StatModifier = (stats: PlayerStats, level: number) => void;
+/** `value` is the total effect at the current level, see upgradeValues. */
+type StatModifier = (stats: PlayerStats, value: number, level: number) => void;
 
-const ADDITIVE: Record<string, StatModifier> = {
-  hp_boost: (s, l) => { s.maxHp += 30 * l; },
-  hp_regen: (s, l) => { s.regenRate += 2 * l; },
-  shield: (s, l) => { s.blockCooldown = 10 - (l - 1) * 2; },
-  damage_boost: (s, l) => { s.damageMultiplier += 0.4 * l; },
-  // "Reduces fire cooldown by 15%" per level
-  fire_rate: (s, l) => { s.fireRateMultiplier /= Math.pow(0.85, l); },
-  extra_projectile: (s, l) => { s.additionalProjectiles += l; },
-  piercing: (s) => { s.piercingBonus = Infinity; },
-  critical_hit: (s, l) => { s.critChance += 0.1 * l; },
-  move_speed: (s, l) => { s.speed += 50 * l; },
-  xp_magnet: (s, l) => { s.magnetRadius += 60 * l; },
-  vampirism: (s, l) => { s.lifeSteal += 0.05 * l; },
-  life_steal: (s, l) => { s.lifeSteal += 0.05 * l; },
-  explosion: (s, l) => { s.explosionRadius = 60 + 20 * (l - 1); },
-  time_slow: (s, l) => { s.enemySlowFactor = 1 - 0.2 * l; s.enemySlowRadius = 250; },
-  thorns: (s, l) => { s.thorns += 0.2 * l; },
-  lucky: (s, l) => { s.luckyXpChance += 0.1 * l; },
-  area_master: (s, l) => { s.areaMultiplier += 0.3 * l; },
+const ADDITIVE: Partial<Record<UpgradeId, StatModifier>> = {
+  hp_boost: (s, v) => { s.maxHp += v; },
+  hp_regen: (s, v) => { s.regenRate += v; },
+  shield: (s, v) => { s.blockCooldown = v; },
+  damage_boost: (s, v) => { s.damageMultiplier += v; },
+  fire_rate: (s, v) => { s.fireRateMultiplier *= 1 + v; },
+  extra_projectile: (s, v) => { s.additionalProjectiles += v; },
+  piercing: (s, v) => { s.piercingBonus = v; },
+  critical_hit: (s, v) => { s.critChance += v; },
+  move_speed: (s, v) => { s.speed += v; },
+  xp_magnet: (s, v) => { s.magnetRadius += v; },
+  vampirism: (s, v) => { s.lifeSteal += v; },
+  explosion: (s, v) => { s.explosionRadius = v; },
+  time_slow: (s, v) => { s.enemySlowFactor = 1 - v; s.enemySlowRadius = 250; },
+  thorns: (s, v) => { s.thorns += v; },
+  lucky: (s, v) => { s.luckyXpChance += v; },
+  area_master: (s, v) => { s.areaMultiplier += v; },
 };
 
-const MULTIPLICATIVE: Record<string, StatModifier> = {
-  glass_cannon: (s, l) => {
-    s.damageMultiplier *= 1.5 + 0.25 * (l - 1);
-    s.maxHp = Math.round(s.maxHp * (0.75 + 0.03 * (l - 1)));
+/** Applied after all additive bonuses, so pick order does not matter. */
+const MULTIPLICATIVE: Partial<Record<UpgradeId, StatModifier>> = {
+  glass_cannon: (s, v, level) => {
+    s.damageMultiplier *= 1 + v;
+    s.maxHp = Math.round(s.maxHp * (1 - GLASS_CANNON_HP_PENALTY[level - 1]));
   },
 };
 
 /** Upgrades whose effect depends on live state and is applied outside this module. */
-export const DYNAMIC_UPGRADE_IDS: readonly string[] = [
+export const DYNAMIC_UPGRADE_IDS: readonly UpgradeId[] = [
   'double_xp', // UpgradeSystem.addXp
   'berserker', // GameScene.getDamageMultiplier
   'momentum', // GameScene.registerMomentumKill
   'guardian_angel', // GameScene.tryGuardianAngelRevive
 ];
 
-export const STAT_UPGRADE_IDS: readonly string[] = [
+export const STAT_UPGRADE_IDS = [
   ...Object.keys(ADDITIVE),
   ...Object.keys(MULTIPLICATIVE),
-];
+] as UpgradeId[];
 
 export function computePlayerStats(
-  upgrades: readonly { id: string; currentLevel: number }[]
+  upgrades: readonly { id: UpgradeId; currentLevel: number }[]
 ): PlayerStats {
   const stats: PlayerStats = { ...BASE_PLAYER_STATS };
   for (const modifiers of [ADDITIVE, MULTIPLICATIVE]) {
     for (const { id, currentLevel } of upgrades) {
-      if (currentLevel > 0) modifiers[id]?.(stats, currentLevel);
+      if (currentLevel > 0) modifiers[id]?.(stats, upgradeValue(id, currentLevel), currentLevel);
     }
   }
   stats.explosionRadius *= stats.areaMultiplier;

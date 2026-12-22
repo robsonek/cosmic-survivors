@@ -28,8 +28,8 @@ describe('computePlayerStats', () => {
   it('makes Rapid Fire shoot faster with each level', () => {
     const rate = (currentLevel: number) =>
       computePlayerStats([{ id: 'fire_rate', currentLevel }]).fireRateMultiplier;
-    expect(rate(1)).toBeCloseTo(1.5 / 0.85);
-    expect(rate(5)).toBeGreaterThan(rate(1));
+    expect(rate(1)).toBeCloseTo(1.5 * 1.4);
+    expect(rate(3)).toBeGreaterThan(rate(1));
   });
 
   it('does not depend on the order in which upgrades were picked', () => {
@@ -37,10 +37,10 @@ describe('computePlayerStats', () => {
       { id: 'glass_cannon', currentLevel: 1 },
       { id: 'hp_boost', currentLevel: 2 },
       { id: 'damage_boost', currentLevel: 1 },
-    ];
+    ] as const;
     const stats = computePlayerStats(picks);
     expect(stats).toEqual(computePlayerStats([...picks].reverse()));
-    expect(stats.maxHp).toBe(158); // (150 + 60) * 0.75
-    expect(stats.damageMultiplier).toBeCloseTo(2.1);
+    expect(stats.maxHp).toBe(203); // (150 + 120) * 0.75, rounded
+    expect(stats.damageMultiplier).toBeCloseTo(2.4); // 1.6 * 1.5
   });
 });

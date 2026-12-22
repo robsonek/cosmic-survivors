@@ -391,18 +391,9 @@ Drop rate: 5% z wrogów
 
 ---
 
-## Pasywne Zdolności (8 nowych)
+## Ulepszenia (21)
 
-| Pasywna | Efekt |
-|---------|-------|
-| Thorns | Odbija 20% DMG |
-| Life Steal | 5% DMG = heal |
-| Lucky | +15% crit chance |
-| Berserker | +1% DMG za każdy 1% brakującego HP |
-| Guardian Angel | Raz na grę: przeżyj z 1 HP |
-| Momentum | +1% DMG za każdą sekundę ruchu (max 50%) |
-| Glass Cannon | +100% DMG, -50% HP |
-| Area Master | +30% obszar efektów |
+Wartości wszystkich ulepszeń są w jednej tabeli `src/systems/upgradeValues.ts` (po jednej wartości na poziom, zwykle 3 poziomy). Z niej korzystają statystyki (`PlayerStats.ts`) i opisy na kartach. Koszt poziomów (krzywa XP) jest w `UpgradeSystem.getXpRequiredForLevel`: wybór co 15-35 s na początku, ok. co 80 s po 20 minutach.
 
 ---
 
