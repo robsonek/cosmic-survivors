@@ -112,9 +112,8 @@ export class BossFight {
     return this.attack === 'laser' && (this.stage === 'charge' || this.stage === 'attack');
   }
 
-  /** How fast the boss moves compared to its normal speed. */
+  /** How fast the boss moves compared to its normal speed once it is inside, see flyIn. */
   get speedFactor(): number {
-    if (this.stage === 'enter') return ENTER_SPEED_FACTOR;
     if (this.stage !== 'rest') return 0;
     return this.isEnraged ? 2.2 : 1.5;
   }
@@ -124,6 +123,16 @@ export class BossFight {
     const taken = Math.min(amount, this.damageBudget * maxHp);
     this.damageBudget -= taken / maxHp;
     return taken;
+  }
+
+  /**
+   * Entrance: straight to the middle of the arena. Following the player instead
+   * could keep the boss at an edge forever, without ever starting the fight.
+   */
+  flyIn(boss: Point & { speed: number; facing: number }, bounds: { width: number; height: number }, distanceFactor: number): void {
+    boss.facing = Math.atan2(bounds.height / 2 - boss.y, bounds.width / 2 - boss.x);
+    boss.x += Math.cos(boss.facing) * boss.speed * ENTER_SPEED_FACTOR * distanceFactor;
+    boss.y += Math.sin(boss.facing) * boss.speed * ENTER_SPEED_FACTOR * distanceFactor;
   }
 
   update(dt: number, context: BossContext): void {

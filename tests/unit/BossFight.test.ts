@@ -41,8 +41,17 @@ describe('BossFight', () => {
     const context = makeContext({ boss: { x: 640, y: -50, damage: 100 } });
     run(fight, context, 10);
     expect(fight.stage).toBe('enter');
-    expect(fight.speedFactor).toBeGreaterThan(1);
     expect(context.fire).not.toHaveBeenCalled();
+  });
+
+  it.each([[50, -50], [-50, 670], [1330, 50], [1230, 770]])('starts the fight from any spawn point (%i, %i), wherever the player is', (x, y) => {
+    const fight = new BossFight('destroyer');
+    const boss = { x, y, damage: 100, speed: 20, facing: 0 };
+    const context = makeContext({ boss, player: { x: 40, y: 40 } });
+    run(fight, context, 8, () => {
+      if (fight.stage === 'enter') fight.flyIn(boss, context.bounds, DT);
+    });
+    expect(fight.stage).not.toBe('enter');
   });
 
   it('stands still and does no harm while charging', () => {

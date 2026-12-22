@@ -1727,8 +1727,8 @@ export class GameScene extends Phaser.Scene {
       damage: (enemy, amount, color, isTick) => {
         const isCritical = Math.random() < this.stats.critChance;
         const damage = amount * this.getDamageMultiplier() * (isCritical ? 2 : 1);
-        if (!isTick) this.damageNumbers.showDamage(enemy.x, enemy.y, damage, isCritical, enemy.uid);
-        this.damageEnemy(enemy, damage, isTick ? null : color);
+        const taken = this.damageEnemy(enemy, damage, isTick ? null : color);
+        if (!isTick && taken >= 1) this.damageNumbers.showDamage(enemy.x, enemy.y, taken, isCritical, enemy.uid);
       },
       fireMissiles: (count, damage) => {
         const total = count + this.stats.additionalProjectiles + powerUpSystem.getMultipliers().additionalProjectiles;
@@ -1827,7 +1827,13 @@ export class GameScene extends Phaser.Scene {
       if (frozen) enemy.slowTimer -= dt;
       const slowed = this.stats.enemySlowRadius > 0 &&
         Phaser.Math.Distance.Between(enemy.x, enemy.y, this.player.x, this.player.y) < this.stats.enemySlowRadius;
-      const action = stepEnemy(enemy, this.player, dt, bounds, (slowed ? this.stats.enemySlowFactor : 1) * (frozen ? enemy.slowFactor : 1) * (enemy.fight?.speedFactor ?? 1));
+      const speedFactor = (slowed ? this.stats.enemySlowFactor : 1) * (frozen ? enemy.slowFactor : 1);
+      if (enemy.fight?.stage === 'enter') {
+        enemy.fight.flyIn(enemy, bounds, speedFactor * dt);
+        enemy.rotation = enemy.facing - Math.PI / 2;
+        continue;
+      }
+      const action = stepEnemy(enemy, this.player, dt, bounds, speedFactor * (enemy.fight?.speedFactor ?? 1));
       enemy.rotation = enemy.facing - Math.PI / 2;
 
       if (enemy.behavior === 'support') this.healNearbyEnemies(enemy, dt);
@@ -2070,13 +2076,13 @@ export class GameScene extends Phaser.Scene {
         this.sparkEmitter.particleTint = proj.isCritical ? 0xffb300 : proj.homing ? 0xff5bd0 : LASER_COLOR;
         this.sparkEmitter.explode(proj.isCritical ? 9 : 5, proj.x, proj.y);
 
-        if (enemy.hp - damage <= -enemy.maxHp * 0.5) {
-          this.damageNumbers.showOverkill(enemy.x, enemy.y, damage, enemy.uid);
-        } else {
-          this.damageNumbers.showDamage(enemy.x, enemy.y, damage, proj.isCritical, enemy.uid);
+        const hpBefore = enemy.hp;
+        const taken = this.damageEnemy(enemy, damage, 0xffffff);
+        if (hpBefore - taken <= -enemy.maxHp * 0.5) {
+          this.damageNumbers.showOverkill(enemy.x, enemy.y, taken, enemy.uid);
+        } else if (taken >= 1) {
+          this.damageNumbers.showDamage(enemy.x, enemy.y, taken, proj.isCritical, enemy.uid);
         }
-
-        this.damageEnemy(enemy, damage, 0xffffff);
         if (this.stats.explosionRadius > 0) this.explodeProjectile(proj, enemy);
 
         if (proj.piercing > 0) {
@@ -2108,9 +2114,12 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** The single place where the player's side takes HP from an enemy. Constant damage does not flash. */
-  private damageEnemy(enemy: Enemy, amount: number, flashColor: number | null): void {
-    if (enemy.isDead) return;
+  /**
+   * The single place where the player's side takes HP from an enemy. Constant damage does not flash.
+   * Returns the damage really dealt, which is limited for bosses.
+   */
+  private damageEnemy(enemy: Enemy, amount: number, flashColor: number | null): number {
+    if (enemy.isDead) return 0;
     if (enemy.fight) amount = enemy.fight.limitDamage(amount, enemy.maxHp);
 
     if (this.stats.lifeSteal > 0 && !this.isGameOver) {
@@ -2121,14 +2130,15 @@ export class GameScene extends Phaser.Scene {
     enemy.hp -= amount;
     if (enemy.hp <= 0) {
       this.killEnemy(enemy);
-      return;
+      return amount;
     }
 
-    if (flashColor === null) return;
+    if (flashColor === null) return amount;
     enemy.setTint(flashColor).setTintMode(Phaser.TintModes.FILL);
     this.time.delayedCall(60, () => {
       if (enemy.active) enemy.clearTint().setTintMode(Phaser.TintModes.MULTIPLY);
     });
+    return amount;
   }
 
   private removeEnemy(enemy: Enemy): void {
