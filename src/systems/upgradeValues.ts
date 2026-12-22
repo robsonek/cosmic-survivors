@@ -1,5 +1,50 @@
+/** Automatic weapons, one entry per level. Damage is per hit, for the beam and the black hole per second. */
+export const WEAPON_LEVELS = {
+  lightning_chain: [
+    { damage: 30, targets: 4, cooldown: 1.6 },
+    { damage: 45, targets: 6, cooldown: 1.4 },
+    { damage: 65, targets: 8, cooldown: 1.2 },
+  ],
+  orbital_blades: [
+    { damage: 16, count: 2, radius: 95 },
+    { damage: 24, count: 3, radius: 105 },
+    { damage: 34, count: 4, radius: 115 },
+  ],
+  missile_swarm: [
+    { damage: 20, count: 3, cooldown: 2.4 },
+    { damage: 28, count: 4, cooldown: 2.2 },
+    { damage: 38, count: 6, cooldown: 2 },
+  ],
+  freeze_ray: [
+    { damage: 40, slow: 0.5, duration: 1, cooldown: 3 },
+    { damage: 60, slow: 0.6, duration: 1.3, cooldown: 2.7 },
+    { damage: 85, slow: 0.7, duration: 1.6, cooldown: 2.4 },
+  ],
+  black_hole: [
+    { damage: 30, radius: 140, duration: 2.5, cooldown: 6 },
+    { damage: 45, radius: 165, duration: 3, cooldown: 5.5 },
+    { damage: 65, radius: 190, duration: 3.5, cooldown: 5 },
+  ],
+} as const satisfies Record<string, readonly Record<string, number>[]>;
+
+export type WeaponId = keyof typeof WEAPON_LEVELS;
+export const WEAPON_IDS = Object.keys(WEAPON_LEVELS) as WeaponId[];
+
+export function isWeaponId(id: string): id is WeaponId {
+  return id in WEAPON_LEVELS;
+}
+
+/** Card text of the weapons; {name} is replaced with the value from WEAPON_LEVELS. */
+const WEAPON_TEXT: Record<WeaponId, string> = {
+  lightning_chain: 'Lightning jumps between {targets} enemies, {damage} damage',
+  orbital_blades: '{count} blades circle the ship, {damage} damage',
+  missile_swarm: 'Fires {count} homing missiles, {damage} damage',
+  freeze_ray: 'Beam slows enemies by {slow}, {damage} damage/s',
+  black_hole: 'Pulls enemies in, {damage} damage/s, radius {radius}',
+};
+
 /**
- * Strength of every upgrade: one entry per level, each holding the TOTAL
+ * Strength of every stat upgrade: one entry per level, each holding the TOTAL
  * effect at that level. The number of entries is the maximum level.
  * Both the stats and the card descriptions read from here.
  */
@@ -36,7 +81,12 @@ export const UPGRADE_VALUES = {
   area_master: [0.4, 0.8, 1.2],
 } as const satisfies Record<string, readonly number[]>;
 
-export type UpgradeId = keyof typeof UPGRADE_VALUES;
+export type StatUpgradeId = keyof typeof UPGRADE_VALUES;
+export type UpgradeId = StatUpgradeId | WeaponId;
+
+export function maxUpgradeLevel(id: UpgradeId): number {
+  return isWeaponId(id) ? WEAPON_LEVELS[id].length : UPGRADE_VALUES[id].length;
+}
 
 /** Max HP lost with Glass Cannon, per level. */
 export const GLASS_CANNON_HP_PENALTY = [0.25, 0.2, 0.15] as const;
@@ -44,7 +94,7 @@ export const GLASS_CANNON_HP_PENALTY = [0.25, 0.2, 0.15] as const;
 export const MOMENTUM_KILLS_TO_MAX = 5;
 
 /** Value at the given level, 0 when the upgrade is not acquired. */
-export function upgradeValue(id: UpgradeId, level: number): number {
+export function upgradeValue(id: StatUpgradeId, level: number): number {
   const values: readonly number[] = UPGRADE_VALUES[id];
   return level > 0 ? values[Math.min(level, values.length) - 1] : 0;
 }
@@ -53,7 +103,7 @@ const percent = (value: number): string => `${Math.round(value * 100)}%`;
 const plain = (value: number): string => `${value}`;
 
 /** Card text; `#` is replaced with the value, or "old → new" from level 2 up. */
-const CARD_TEXT: Record<UpgradeId, { text: string; format: (value: number) => string }> = {
+const CARD_TEXT: Record<StatUpgradeId, { text: string; format: (value: number) => string }> = {
   hp_boost: { text: 'Max HP +#', format: plain },
   hp_regen: { text: 'Regenerate # HP per second', format: plain },
   shield: { text: 'Block 1 hit every # seconds', format: plain },
@@ -77,8 +127,19 @@ const CARD_TEXT: Record<UpgradeId, { text: string; format: (value: number) => st
   area_master: { text: 'Area effects +#', format: percent },
 };
 
+function describeWeapon(id: WeaponId, currentLevel: number): string {
+  const levels: readonly Record<string, number>[] = WEAPON_LEVELS[id];
+  const next = levels[Math.min(currentLevel, levels.length - 1)];
+  const current = currentLevel > 0 ? levels[currentLevel - 1] : next;
+  return WEAPON_TEXT[id].replace(/\{(\w+)\}/g, (_, key: string) => {
+    const format = key === 'slow' ? percent : plain;
+    return current[key] === next[key] ? format(next[key]) : `${format(current[key])} → ${format(next[key])}`;
+  });
+}
+
 /** What the player gets by picking this upgrade at its current level. */
 export function describeUpgrade(id: UpgradeId, currentLevel: number): string {
+  if (isWeaponId(id)) return describeWeapon(id, currentLevel);
   const { text, format } = CARD_TEXT[id];
   const next = format(upgradeValue(id, currentLevel + 1));
   const value = currentLevel > 0 ? `${format(upgradeValue(id, currentLevel))} → ${next}` : next;

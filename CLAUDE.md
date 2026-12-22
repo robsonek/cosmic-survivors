@@ -312,27 +312,20 @@ GameEvents.GAME_WIN
 
 ---
 
-## Bronie (10)
+## Bronie (6)
 
-### Bazowe (5)
-| Broń | Typ | Opis |
-|------|-----|------|
-| Basic Laser | Projectile | Auto-target, szybki fire rate |
-| Spread Shot | Projectile | 5 pocisków w wachlarzu |
-| Homing Missiles | Projectile | Śledzą wrogów |
-| Plasma Cannon | Projectile | Powolny, wysokie DMG |
-| Energy Shield | Area | Pasywna aura obronna |
+Laserem gracz celuje sam (`WeaponManager.ts`), pozostałe bronie strzelają automatycznie. Ich logika jest w `src/systems/AutoWeapons.ts` (bez Phasera), rysowanie w `src/visuals/WeaponVisuals.ts`, a wartości poziomów w `WEAPON_LEVELS` w `src/systems/upgradeValues.ts`. Pierwszy awans zawsze daje wybór broni, dalsze poziomy broni są zwykłymi kartami ulepszeń.
 
-### Nowe (5)
-| Broń | Typ | Opis |
-|------|-----|------|
-| Lightning Chain | Chain | Przeskakuje między 4 wrogami |
-| Orbital Blades | Orbital | 3 ostrza krążące wokół gracza |
-| Missile Swarm | Projectile | 5 rakiet homing |
-| Freeze Ray | Beam | Promień z 50% slow |
-| Black Hole | Vortex | Przyciąga wrogów (pull force) |
+| Broń | Opis |
+|------|------|
+| Basic Laser | Broń startowa |
+| Lightning Chain | Przeskakuje między 4-8 wrogami |
+| Orbital Blades | 2-4 ostrza krążące wokół gracza |
+| Missile Swarm | 3-6 rakiet samonaprowadzających |
+| Freeze Ray | Promień spowalniający o 50-70% |
+| Black Hole | Wciąga wrogów, oprócz bossów |
 
-### Ewolucje Broni
+### Ewolucje Broni (niepodłączone)
 | Bazowa + Pasywna | Ewolucja | Efekt |
 |------------------|----------|-------|
 | Basic Laser + Damage Boost | Death Ray | Przebija wszystkich wrogów |
@@ -391,7 +384,7 @@ Drop rate: 5% z wrogów
 
 ---
 
-## Ulepszenia (21)
+## Ulepszenia (21 + 5 broni)
 
 Wartości wszystkich ulepszeń są w jednej tabeli `src/systems/upgradeValues.ts` (po jednej wartości na poziom, zwykle 3 poziomy). Z niej korzystają statystyki (`PlayerStats.ts`) i opisy na kartach. Koszt poziomów (krzywa XP) jest w `UpgradeSystem.getXpRequiredForLevel`: wybór co 15-35 s na początku, ok. co 80 s po 20 minutach.
 

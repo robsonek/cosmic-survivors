@@ -16,6 +16,7 @@
  * - HUD integration for showing active power-ups
  */
 
+import { drawNeonHexagon } from '../visuals/NeonUi';
 import * as Phaser from 'phaser';
 
 /**
@@ -148,6 +149,8 @@ export const POWER_UP_LIFETIME = 15;
  * Pickup collection radius.
  */
 export const POWER_UP_COLLECT_RADIUS = 40;
+
+const PICKUP_ICON_SIZE = 44;
 
 /**
  * PowerUpSystem class.
@@ -330,7 +333,7 @@ export class PowerUpSystem {
 
       // Pulsing scale near expiration
       if (pickup.lifetime < 3) {
-        const pulse = 0.8 + Math.sin(pickup.lifetime * 10) * 0.2;
+        const pulse = 0.9 + Math.sin(pickup.lifetime * 10) * 0.15;
         pickup.setScale(pulse);
       }
 
@@ -461,28 +464,23 @@ export class PowerUpSystem {
     if (!this.scene || !this.hudContainer) return;
 
     let index = 0;
-    const iconSize = 40;
-    const spacing = 50;
+    const iconSize = 26;
+    const spacing = 34;
+    // Right-aligned: the container position is the right end of the row
+    const startX = -this.activePowerUps.size * spacing;
 
     // Update existing icons and add new ones
     for (const [type, powerUp] of this.activePowerUps) {
-      const definition = POWER_UP_DEFINITIONS[type];
       let hudEntry = this.hudIcons.get(type);
 
       if (!hudEntry) {
         // Create new icon
         const icon = this.scene.add.graphics();
-        icon.fillStyle(definition.color, 0.8);
-        icon.fillRoundedRect(0, 0, iconSize, iconSize, 8);
-        icon.lineStyle(2, 0xffffff, 0.9);
-        icon.strokeRoundedRect(0, 0, iconSize, iconSize, 8);
+        this.drawPowerUpIcon(icon, type, iconSize);
 
-        // Add symbol based on power-up type
-        this.drawPowerUpSymbol(icon, type, iconSize);
-
-        const timer = this.scene.add.text(iconSize / 2, iconSize + 5, '', {
+        const timer = this.scene.add.text(iconSize / 2, iconSize + 3, '', {
           fontFamily: 'monospace',
-          fontSize: '12px',
+          fontSize: '11px',
           color: '#ffffff',
           stroke: '#000000',
           strokeThickness: 2,
@@ -496,8 +494,8 @@ export class PowerUpSystem {
       }
 
       // Position and update
-      hudEntry.icon.setPosition(index * spacing, 0);
-      hudEntry.timer.setPosition(index * spacing + iconSize / 2, iconSize + 5);
+      hudEntry.icon.setPosition(startX + index * spacing, 0);
+      hudEntry.timer.setPosition(startX + index * spacing + iconSize / 2, iconSize + 3);
       hudEntry.timer.setText(Math.ceil(powerUp.remainingTime).toString());
 
       // Flash when low on time
@@ -519,6 +517,15 @@ export class PowerUpSystem {
         this.hudIcons.delete(type);
       }
     }
+  }
+
+  /** The same icon marks the pickup on the arena and the active power-up in the HUD. */
+  private drawPowerUpIcon(graphics: Phaser.GameObjects.Graphics, type: PowerUpType, size: number): void {
+    // Drawn in full size and scaled, so the symbol always fits its frame
+    const half = PICKUP_ICON_SIZE / 2;
+    drawNeonHexagon(graphics, half, half, half, POWER_UP_DEFINITIONS[type].color);
+    this.drawPowerUpSymbol(graphics, type, PICKUP_ICON_SIZE);
+    graphics.setScale(size / PICKUP_ICON_SIZE);
   }
 
   /**
@@ -607,7 +614,7 @@ export class PowerUpSystem {
 
     const definition = POWER_UP_DEFINITIONS[type];
 
-    // Create pickup sprite (use star texture as placeholder)
+    // Soft glow; the icon with the symbol is drawn above it
     const pickup = this.scene.add.sprite(x, y, 'star') as IPowerUpPickup;
     pickup.powerUpType = type;
     pickup.lifetime = POWER_UP_LIFETIME;
@@ -615,43 +622,28 @@ export class PowerUpSystem {
     pickup.setScale(0);
     pickup.setTint(definition.color);
     pickup.setBlendMode(Phaser.BlendModes.ADD);
-    pickup.setDepth(5);
+    pickup.setDepth(4);
 
     // Spawn animation
     this.scene.tweens.add({
       targets: pickup,
-      scale: 0.8,
+      scale: 1,
       duration: 300,
       ease: 'Back.easeOut',
     });
 
-    // Add glow effect
-    const glow = this.scene.add.graphics();
-    glow.setDepth(4);
-
-    const updateGlow = () => {
-      if (!pickup.active) {
-        glow.destroy();
-        return;
-      }
-      glow.clear();
-      const alpha = 0.3 + Math.sin(pickup.bobOffset) * 0.2;
-      glow.fillStyle(definition.color, alpha);
-      glow.fillCircle(pickup.x, pickup.y, 25);
-      glow.lineStyle(2, definition.color, alpha + 0.2);
-      glow.strokeCircle(pickup.x, pickup.y, 30);
+    const icon = this.scene.add.graphics().setDepth(5);
+    this.drawPowerUpIcon(icon, type, PICKUP_ICON_SIZE);
+    const followPickup = () => {
+      const offset = (PICKUP_ICON_SIZE / 2) * pickup.scale;
+      icon.setPosition(pickup.x - offset, pickup.y - offset).setScale(pickup.scale).setAlpha(pickup.alpha);
     };
-
-    // Update glow in scene update
-    const glowEvent = this.scene.time.addEvent({
-      delay: 16,
-      callback: updateGlow,
-      loop: true,
-    });
+    followPickup();
+    const followEvent = this.scene.time.addEvent({ delay: 16, callback: followPickup, loop: true });
 
     pickup.on('destroy', () => {
-      glowEvent.destroy();
-      glow.destroy();
+      followEvent.destroy();
+      icon.destroy();
     });
 
     this.pickups.push(pickup);

@@ -4,19 +4,36 @@ import type * as Phaser from 'phaser';
 
 type Paint = (ctx: CanvasRenderingContext2D, width: number, height: number) => void;
 
+/** A comet: bright pointed head at the top and a tail that thins out and fades. */
 function bolt(color: string): Paint {
   return (ctx, w, h) => {
-    ctx.lineCap = 'round';
-    ctx.shadowColor = color;
-    for (const [style, width, blur] of [[color, 9, 14], ['#ffffff', 4, 4]] as const) {
-      ctx.strokeStyle = style;
-      ctx.lineWidth = width;
-      ctx.shadowBlur = blur;
+    const cx = w / 2;
+    const head = 16;
+    const shape = (halfWidth: number, tail: number): void => {
       ctx.beginPath();
-      ctx.moveTo(w / 2, 18);
-      ctx.lineTo(w / 2, h - 18);
-      ctx.stroke();
-    }
+      ctx.moveTo(cx, head);
+      ctx.quadraticCurveTo(cx + halfWidth * 1.3, head + halfWidth * 2.2, cx + halfWidth * 0.7, head + halfWidth * 4);
+      ctx.lineTo(cx, tail);
+      ctx.lineTo(cx - halfWidth * 0.7, head + halfWidth * 4);
+      ctx.quadraticCurveTo(cx - halfWidth * 1.3, head + halfWidth * 2.2, cx, head);
+      ctx.closePath();
+    };
+    const fade = (from: string, to: string, end: number): CanvasGradient => {
+      const gradient = ctx.createLinearGradient(0, head, 0, end);
+      gradient.addColorStop(0, from);
+      gradient.addColorStop(0.3, from);
+      gradient.addColorStop(1, to);
+      return gradient;
+    };
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = fade(color, `${color}00`, h - 6);
+    shape(9, h - 6);
+    ctx.fill();
+    ctx.shadowBlur = 6;
+    ctx.fillStyle = fade('#ffffff', '#ffffff00', h * 0.6);
+    shape(4.5, h * 0.6);
+    ctx.fill();
   };
 }
 
@@ -70,8 +87,9 @@ const glow: Paint = (ctx, w, h) => {
 };
 
 const TEXTURES: Readonly<Record<string, readonly [width: number, height: number, paint: Paint]>> = {
-  projectile_laser: [44, 90, bolt('#00d9ff')],
-  projectile_crit: [44, 90, bolt('#ffb300')],
+  projectile_laser: [52, 140, bolt('#00d9ff')],
+  projectile_crit: [52, 140, bolt('#ffb300')],
+  projectile_missile: [52, 100, bolt('#ff5bd0')],
   projectile_enemy: [64, 64, orbShot('#ff2b5e')],
   xp_orb: [72, 72, crystal('#39ff88', 20)],
   xp_orb_large: [96, 96, crystal('#ffe14d', 30)],
