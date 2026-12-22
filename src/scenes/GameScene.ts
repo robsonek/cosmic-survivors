@@ -77,6 +77,10 @@ const HOMING_TURN_RATE = 6;
 /** Smaller ships would be hard to see as outlines. */
 const MIN_SHIP_SCALE = 0.7;
 const SHIELD_DURATION = 3;
+/** Seconds between two touches of the same enemy. */
+const CONTACT_HIT_INTERVAL = 0.5;
+const RECOIL_SECONDS = 0.15;
+const RECOIL_SPEED = 350;
 /** Long enough to see which upgrade the bot takes. */
 const BOT_PICK_DELAY_MS = 900;
 /** Ignore clicks right after death so the summary is not skipped by accident. */
@@ -98,6 +102,8 @@ interface Enemy extends Phaser.GameObjects.Sprite {
   slowTimer: number;
   slowFactor: number;
   bladeTimer: number;
+  /** Seconds until this enemy can hurt the player by touch again. */
+  contactTimer: number;
   isDead: boolean;
   shieldArc?: Phaser.GameObjects.Graphics;
   dashTarget?: { x: number; y: number };
@@ -154,7 +160,6 @@ export class GameScene extends Phaser.Scene {
   private autoWeapons = new AutoWeapons<Enemy>();
   private weaponVisuals!: WeaponVisuals;
   private practiceModeTimer = 0;
-  private contactDamageCooldown = 0; // iframes after contact damage
 
   // Abilities system
   private abilities = {
@@ -261,6 +266,10 @@ export class GameScene extends Phaser.Scene {
     super({ key: 'GameScene' });
   }
 
+  private get powerUpHudMargin(): number {
+    return this.isMobileDevice ? 142 : 116;
+  }
+
   private get isPaused(): boolean {
     return this.isGameOver || this.isSelectingUpgrade || this.isUserPaused || this.isPortraitBlocked;
   }
@@ -357,7 +366,6 @@ export class GameScene extends Phaser.Scene {
     this.practiceModeTimer = 0;
     this.resetStats();
     this.resetAbilities();
-    this.contactDamageCooldown = 0;
 
     this.background = new NeonBackground(this, this.cameras.main.width, this.cameras.main.height);
     createEffectTextures(this);
@@ -402,7 +410,8 @@ export class GameScene extends Phaser.Scene {
     // Initialize power-up system with scene and player
     powerUpSystem.init(this);
     powerUpSystem.setPlayer(this.player);
-    powerUpSystem.createHUD(this.cameras.main.width - 220, 130);
+    // One row at the top edge, ending left of the clock, so it does not cover the arena
+    powerUpSystem.createHUD(this.cameras.main.width - this.powerUpHudMargin, 10);
 
     // Shield graphics (rendered around player)
     this.shieldGraphics = this.add.graphics().setDepth(11);
@@ -564,7 +573,7 @@ export class GameScene extends Phaser.Scene {
     const minimapSize = mob ? 100 : 150;
     const minimapPadding = mob ? 10 : 20;
     this.miniMap.setPosition(minimapPadding, h - minimapSize - minimapPadding);
-    powerUpSystem.setHUDPosition(w - 220, 130);
+    powerUpSystem.setHUDPosition(w - this.powerUpHudMargin, 10);
     this.waveAnnouncer.resize(w, h);
     this.upgradeUI.resize(w, h);
     this.mobileInput?.layout(w, h);
@@ -1051,10 +1060,6 @@ export class GameScene extends Phaser.Scene {
     if (this.reviveInvulnerability > 0) this.reviveInvulnerability -= dt;
     this.momentumBonus = Math.max(0, this.momentumBonus - 0.02 * dt);
 
-    // Update contact damage cooldown (iframes)
-    if (this.contactDamageCooldown > 0) {
-      this.contactDamageCooldown -= dt;
-    }
 
     // Update mobile input (auto-aim, cooldown displays)
     if (this.isMobileDevice && this.mobileInput) {
@@ -1763,6 +1768,7 @@ export class GameScene extends Phaser.Scene {
     enemy.slowTimer = 0;
     enemy.slowFactor = 1;
     enemy.bladeTimer = 0;
+    enemy.contactTimer = 0;
     enemy.isBoss = isBoss;
     enemy.isDead = false;
 
@@ -1779,6 +1785,15 @@ export class GameScene extends Phaser.Scene {
     for (const enemy of [...this.enemies]) {
       if (enemy.isDead) continue;
 
+      if (enemy.contactTimer > 0) {
+        enemy.contactTimer -= dt;
+        // Bounce off smoothly right after the hit; bosses hold their ground
+        if (!enemy.isBoss && enemy.contactTimer > CONTACT_HIT_INTERVAL - RECOIL_SECONDS) {
+          const away = Phaser.Math.Angle.Between(this.player.x, this.player.y, enemy.x, enemy.y);
+          enemy.x += Math.cos(away) * RECOIL_SPEED * dt;
+          enemy.y += Math.sin(away) * RECOIL_SPEED * dt;
+        }
+      }
       const frozen = enemy.slowTimer > 0;
       if (frozen) enemy.slowTimer -= dt;
       const slowed = this.stats.enemySlowRadius > 0 &&
@@ -1990,33 +2005,22 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Touching an enemy hurts, with a short immunity so bosses cannot kill instantly. */
+  /**
+   * Touching an enemy hurts. Every enemy has its own pause between hits, so a
+   * crowd hurts more than a single one, but nobody can hit on every frame.
+   * The enemy recoils (see updateEnemies); the ship is never moved.
+   */
   private checkContactDamage(): void {
-    if (this.contactDamageCooldown > 0) return;
-
-    for (const enemy of this.enemies) {
+    for (const enemy of [...this.enemies]) {
+      if (this.isGameOver) return;
+      if (enemy.isDead || enemy.contactTimer > 0) continue;
       const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, enemy.x, enemy.y);
       if (dist >= enemy.hitRadius - 5) continue;
 
-      const angle = Phaser.Math.Angle.Between(this.player.x, this.player.y, enemy.x, enemy.y);
-      this.contactDamageCooldown = 0.5;
-
-      // Push enemy away; bosses hold their ground
-      if (!enemy.isBoss) {
-        enemy.x += Math.cos(angle) * 80;
-        enemy.y += Math.sin(angle) * 80;
-      }
-
-      // Knockback player away from enemy
-      const knockbackDist = enemy.isBoss ? 120 : 60;
-      const margin = 40;
-      this.player.x = Phaser.Math.Clamp(this.player.x - Math.cos(angle) * knockbackDist, margin, this.cameras.main.width - margin);
-      this.player.y = Phaser.Math.Clamp(this.player.y - Math.sin(angle) * knockbackDist, margin, this.cameras.main.height - margin);
-
+      enemy.contactTimer = CONTACT_HIT_INTERVAL;
       const damage = enemy.damage * 0.5;
       this.damagePlayer(damage);
       if (this.stats.thorns > 0) this.damageEnemy(enemy, damage * this.stats.thorns, 0x66ff66);
-      return; // Only one contact hit per immunity window
     }
   }
 

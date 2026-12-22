@@ -464,8 +464,10 @@ export class PowerUpSystem {
     if (!this.scene || !this.hudContainer) return;
 
     let index = 0;
-    const iconSize = 40;
-    const spacing = 50;
+    const iconSize = 26;
+    const spacing = 34;
+    // Right-aligned: the container position is the right end of the row
+    const startX = -this.activePowerUps.size * spacing;
 
     // Update existing icons and add new ones
     for (const [type, powerUp] of this.activePowerUps) {
@@ -476,9 +478,9 @@ export class PowerUpSystem {
         const icon = this.scene.add.graphics();
         this.drawPowerUpIcon(icon, type, iconSize);
 
-        const timer = this.scene.add.text(iconSize / 2, iconSize + 5, '', {
+        const timer = this.scene.add.text(iconSize / 2, iconSize + 3, '', {
           fontFamily: 'monospace',
-          fontSize: '12px',
+          fontSize: '11px',
           color: '#ffffff',
           stroke: '#000000',
           strokeThickness: 2,
@@ -492,8 +494,8 @@ export class PowerUpSystem {
       }
 
       // Position and update
-      hudEntry.icon.setPosition(index * spacing, 0);
-      hudEntry.timer.setPosition(index * spacing + iconSize / 2, iconSize + 5);
+      hudEntry.icon.setPosition(startX + index * spacing, 0);
+      hudEntry.timer.setPosition(startX + index * spacing + iconSize / 2, iconSize + 3);
       hudEntry.timer.setText(Math.ceil(powerUp.remainingTime).toString());
 
       // Flash when low on time
@@ -519,8 +521,11 @@ export class PowerUpSystem {
 
   /** The same icon marks the pickup on the arena and the active power-up in the HUD. */
   private drawPowerUpIcon(graphics: Phaser.GameObjects.Graphics, type: PowerUpType, size: number): void {
-    drawNeonHexagon(graphics, size / 2, size / 2, size / 2, POWER_UP_DEFINITIONS[type].color);
-    this.drawPowerUpSymbol(graphics, type, size);
+    // Drawn in full size and scaled, so the symbol always fits its frame
+    const half = PICKUP_ICON_SIZE / 2;
+    drawNeonHexagon(graphics, half, half, half, POWER_UP_DEFINITIONS[type].color);
+    this.drawPowerUpSymbol(graphics, type, PICKUP_ICON_SIZE);
+    graphics.setScale(size / PICKUP_ICON_SIZE);
   }
 
   /**
