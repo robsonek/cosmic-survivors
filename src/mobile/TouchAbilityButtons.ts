@@ -190,6 +190,13 @@ export class TouchAbilityButtons {
     this.drawAll();
   }
 
+  setVisible(visible: boolean): void {
+    for (const btn of this.buttons) {
+      btn.graphics.setVisible(visible);
+      btn.label.setVisible(visible);
+    }
+  }
+
   destroy(): void {
     for (const btn of this.buttons) {
       btn.graphics.destroy();

@@ -2749,6 +2749,7 @@ export class GameScene extends Phaser.Scene {
     this.sound.play('sfx_death', { volume: 0.5 });
     this.createDeathEffect(this.player.x, this.player.y);
     this.player.setVisible(false);
+    this.mobileInput?.hideButtons();
 
     // Submit score to difficulty system for high score tracking; the bot does not compete
     if (!this.bot.enabled) difficultySystem.submitScore({
@@ -2798,7 +2799,7 @@ export class GameScene extends Phaser.Scene {
     const restartText = this.add.text(
       this.cameras.main.centerX,
       this.cameras.main.centerY + 100,
-      'Click to restart',
+      this.isMobileDevice ? 'Tap to restart' : 'Click to restart',
       {
         fontFamily: 'monospace',
         fontSize: '18px',

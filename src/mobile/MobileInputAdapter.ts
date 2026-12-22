@@ -103,6 +103,12 @@ export class MobileInputAdapter {
     this.pauseButton.layout(width);
   }
 
+  /** The buttons would cover the summary after death. */
+  hideButtons(): void {
+    this.abilityButtons.setVisible(false);
+    this.pauseButton.setVisible(false);
+  }
+
   destroy(): void {
     this.joystick.destroy();
     this.abilityButtons.destroy();
