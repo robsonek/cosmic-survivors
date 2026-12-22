@@ -375,7 +375,7 @@ export class WeaponEvolution implements ISystem {
   /**
    * Handle upgrade selected event
    */
-  private handleUpgradeSelected(event: IUpgradeSelectedEvent): void {
+  private handleUpgradeSelected(_event: IUpgradeSelectedEvent): void {
     // Check all entities for evolution opportunities
     // In a full implementation, this would be entity-specific
     // For now, we check the local player (entity 0 placeholder)

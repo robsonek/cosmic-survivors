@@ -29,6 +29,7 @@ export class MobileInputAdapter {
     onBomb: () => void;
     onShield: () => void;
     onPause: () => void;
+    onPortraitChange: (isPortrait: boolean) => void;
   }) {
     this.joystick = new VirtualJoystick(scene);
     this.abilityButtons = new TouchAbilityButtons(scene, {
@@ -39,7 +40,7 @@ export class MobileInputAdapter {
     });
     this.pauseButton = new TouchPauseButton(scene, callbacks.onPause);
     this.autoAim = new AutoAimSystem();
-    this.orientationWarning = new OrientationWarning();
+    this.orientationWarning = new OrientationWarning(callbacks.onPortraitChange);
   }
 
   /** Movement X from joystick, normalized -1..1 */
@@ -94,6 +95,12 @@ export class MobileInputAdapter {
     shield: number;
   }): void {
     this.abilityButtons.updateCooldowns(cooldowns);
+  }
+
+  /** Reposition the touch controls after a canvas resize. */
+  layout(width: number, height: number): void {
+    this.abilityButtons.layout(width, height);
+    this.pauseButton.layout(width);
   }
 
   destroy(): void {

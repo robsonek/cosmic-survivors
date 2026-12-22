@@ -137,6 +137,8 @@ async function main(): Promise<void> {
         height: gameHeight,
       },
       input: {
+        // Joystick plus ability buttons need simultaneous touches
+        activePointers: 3,
         touch: {
           capture: true,
         },

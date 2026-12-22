@@ -9,7 +9,7 @@
  * - Dramatic music trigger events
  */
 
-import { defineQuery, hasComponent, addComponent } from 'bitecs';
+import { defineQuery, hasComponent, addComponent } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { IEventBus, BossSpawnEvent, EntityKilledEvent } from '../shared/interfaces/IEventBus';
@@ -1122,7 +1122,7 @@ export class BossSystem implements ISystem {
     }
   }
 
-  private updateSummonMinionsAttack(state: BossState, dt: number): void {
+  private updateSummonMinionsAttack(state: BossState, _dt: number): void {
     const config = state.definition.abilities.summonMinions!;
     const data = state.attackState!.data;
 
@@ -1205,7 +1205,7 @@ export class BossSystem implements ISystem {
     }
   }
 
-  private updateGroundSlamAttack(state: BossState, dt: number): void {
+  private updateGroundSlamAttack(state: BossState, _dt: number): void {
     const config = state.definition.abilities.groundSlam!;
     const data = state.attackState!.data;
 

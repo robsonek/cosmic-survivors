@@ -8,7 +8,7 @@ import * as Phaser from 'phaser';
 export class TouchPauseButton {
   private scene: Phaser.Scene;
   private graphics: Phaser.GameObjects.Graphics;
-  private readonly centerX: number;
+  private centerX: number;
   private readonly centerY: number;
   private readonly radius = 20;
   private onPause: () => void;
@@ -60,6 +60,11 @@ export class TouchPauseButton {
         this.onPause();
       }
     });
+  }
+
+  layout(width: number): void {
+    this.centerX = width - 50;
+    this.draw();
   }
 
   destroy(): void {

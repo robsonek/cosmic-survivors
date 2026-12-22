@@ -10,7 +10,7 @@
  * - Integration with WaveManager enemy spawning
  */
 
-import { defineQuery, hasComponent, addComponent, removeComponent, defineComponent, Types } from 'bitecs';
+import { defineQuery, hasComponent, addComponent, removeComponent, defineComponent, Types } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { IEventBus, DamageEvent, EntityKilledEvent } from '../shared/interfaces/IEventBus';
@@ -449,7 +449,6 @@ export class EliteSystem implements ISystem {
     let totalHealthMultiplier = 1.0;
     let totalSpeedMultiplier = 1.0;
     let totalScaleMultiplier = 1.0;
-    let totalXpMultiplier = ELITE_XP_MULTIPLIER;
 
     for (const modifier of selectedModifiers) {
       modifierMask |= (1 << modifier);
@@ -458,7 +457,6 @@ export class EliteSystem implements ISystem {
       totalHealthMultiplier *= config.healthMultiplier;
       totalSpeedMultiplier *= config.speedMultiplier;
       totalScaleMultiplier *= config.scaleMultiplier;
-      totalXpMultiplier *= config.xpMultiplier;
     }
 
     // Store modifier bitmask
@@ -548,7 +546,7 @@ export class EliteSystem implements ISystem {
         Elite.vampiricHealPercent[entity] = VAMPIRIC_HEAL_PERCENT;
         break;
 
-      case EliteModifier.Shielded:
+      case EliteModifier.Shielded: {
         // Set up regenerating shield
         const maxHealth = Health.max[entity];
         const shieldMax = maxHealth * 0.5; // 50% of max health as shield
@@ -562,6 +560,7 @@ export class EliteSystem implements ISystem {
           Health.shield[entity] = shieldMax;
         }
         break;
+      }
 
       case EliteModifier.Explosive:
         Elite.explosionRadius[entity] = EXPLOSION_RADIUS_BASE;

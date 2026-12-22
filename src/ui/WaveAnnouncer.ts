@@ -207,7 +207,7 @@ export class WaveAnnouncer {
   /**
    * Update announcer (called each frame).
    */
-  update(dt: number): void {
+  update(_dt: number): void {
     // Process announcement queue
     if (!this.currentAnnouncement && this.announcementQueue.length > 0) {
       const next = this.announcementQueue.shift();
@@ -333,9 +333,8 @@ export class WaveAnnouncer {
     container.add(mainTextObj);
 
     // Sub text (if provided)
-    let subTextObj: Phaser.GameObjects.Text | null = null;
     if (subText) {
-      subTextObj = this.scene.add.text(0, 50, subText, {
+      const subTextObj = this.scene.add.text(0, 50, subText, {
         fontFamily: UIFonts.TITLE,
         fontSize: '32px',
         color: secondaryHex,

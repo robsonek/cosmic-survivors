@@ -190,7 +190,7 @@ export class Tooltip implements IUIComponent {
 
     // Calculate size based on content
     let width = this.bodyText.width + this.config.padding * 2;
-    let height = this.bodyText.y + this.bodyText.height + this.config.padding;
+    const height = this.bodyText.y + this.bodyText.height + this.config.padding;
 
     if (this.titleText) {
       width = Math.max(width, this.titleText.width + this.config.padding * 2);
