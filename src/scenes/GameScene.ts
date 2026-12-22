@@ -47,6 +47,7 @@ import { isMobile, MobileInputAdapter } from '../mobile';
 import { isWeaponId } from '../systems/upgradeValues';
 import { AutoWeapons, type WeaponContext } from '../systems/AutoWeapons';
 import { PANEL_COLOR, drawNeonBar, drawNeonCircle } from '../visuals/NeonUi';
+import { createUpgradeIcons, upgradeIconKey } from '../visuals/UpgradeIcons';
 import { WeaponVisuals } from '../visuals/WeaponVisuals';
 import { BASE_PLAYER_STATS, computePlayerStats } from '../systems/PlayerStats';
 import {
@@ -220,7 +221,9 @@ export class GameScene extends Phaser.Scene {
   private timeText!: Phaser.GameObjects.Text;
   private hpBar!: Phaser.GameObjects.Graphics;
   private xpBar!: Phaser.GameObjects.Graphics;
-  private weaponsText!: Phaser.GameObjects.Text;
+  /** Icons of the picked weapons with their levels. */
+  private weaponList!: Phaser.GameObjects.Container;
+  private shownWeapons = '';
   private thruster!: Phaser.GameObjects.Particles.ParticleEmitter;
   private toasts!: Toasts;
   private lastPlayerPos = { x: 0, y: 0 };
@@ -358,6 +361,7 @@ export class GameScene extends Phaser.Scene {
 
     this.background = new NeonBackground(this, this.cameras.main.width, this.cameras.main.height);
     createEffectTextures(this);
+    createUpgradeIcons(this);
     this.toasts = new Toasts(this);
     powerUpSystem.setNotifier((title, text, color) => this.toasts.show(title, text, color));
     createShipTextures(this, [
@@ -879,11 +883,8 @@ export class GameScene extends Phaser.Scene {
 
     this.hpBar = this.add.graphics().setScrollFactor(0).setDepth(100);
     this.xpBar = this.add.graphics().setScrollFactor(0).setDepth(100);
-    this.weaponsText = this.add.text(12, mob ? 64 : 92, '', {
-      fontFamily: 'monospace',
-      fontSize: mob ? '13px' : '16px',
-      color: '#ffffff',
-    }).setScrollFactor(0).setDepth(100);
+    this.weaponList = this.add.container(12, mob ? 76 : 106).setScrollFactor(0).setDepth(100);
+    this.shownWeapons = '';
 
     // Kill Streak UI (right side, below time) — on mobile, shift left for pause button
     const streakX = mob ? w - 80 : w - 20;
@@ -947,7 +948,7 @@ export class GameScene extends Phaser.Scene {
       id: u.id,
       name: u.name,
       description: this.upgradeSystem.getUpgradeDescriptionWithLevel(u.id),
-      icon: u.icon,
+      icon: upgradeIconKey(u.id),
       level: u.currentLevel,
       maxLevel: u.maxLevel,
       rarity: u.rarity || 'common',
@@ -961,7 +962,7 @@ export class GameScene extends Phaser.Scene {
       botPick?.remove();
       this.clearAbilityKeys();
       if (this.pendingLevelUps > 0) this.showUpgradeSelection();
-    });
+    }, upgrades.every((u) => isWeaponId(u.id)) ? 'CHOOSE WEAPON' : undefined);
 
     if (this.bot.enabled) {
       botPick = this.time.delayedCall(BOT_PICK_DELAY_MS, () => {
@@ -1703,7 +1704,7 @@ export class GameScene extends Phaser.Scene {
         this.damageEnemy(enemy, damage, isTick ? null : color);
       },
       fireMissiles: (count, damage) => {
-        const total = count + this.stats.additionalProjectiles;
+        const total = count + this.stats.additionalProjectiles + powerUpSystem.getMultipliers().additionalProjectiles;
         const start = Math.random() * Math.PI * 2;
         for (let i = 0; i < total; i++) {
           this.firePlayerProjectile('projectile_missile', start + (i / total) * Math.PI * 2, MISSILE_SPEED, damage * this.getDamageMultiplier(), true);
@@ -2284,11 +2285,7 @@ export class GameScene extends Phaser.Scene {
     const xpBarWidth = this.cameras.main.width - 80;
     drawNeonBar(this.xpBar, 60, this.cameras.main.height - 18, xpBarWidth, 8, this.upgradeSystem.levelProgress, 0xffe14d);
 
-    // Weapons picked so far with their levels
-    this.weaponsText.setText(this.upgradeSystem.getAcquiredUpgrades()
-      .filter((upgrade) => isWeaponId(upgrade.id))
-      .map((upgrade) => `${upgrade.icon}${upgrade.currentLevel}`)
-      .join('  '));
+    this.updateWeaponList();
 
     // Update difficulty indicator (shows endless scaling)
     const diffIndicator = difficultySystem.getDifficultyIndicator();
@@ -2308,6 +2305,22 @@ export class GameScene extends Phaser.Scene {
     if (killStreakSystem.getDamageBoostTimeRemaining() > 0) eff.push(`DMG+50% ${Math.ceil(killStreakSystem.getDamageBoostTimeRemaining())}s`);
     if (killStreakSystem.getInvincibilityTimeRemaining() > 0) eff.push(`INVINCIBLE ${Math.ceil(killStreakSystem.getInvincibilityTimeRemaining())}s`);
     this.killStreakEffectText.setText(eff.join(' | '));
+  }
+
+  /** Rebuilt only when a weapon is added or upgraded. */
+  private updateWeaponList(): void {
+    const weapons = this.upgradeSystem.getAcquiredUpgrades().filter((upgrade) => isWeaponId(upgrade.id));
+    const state = weapons.map((weapon) => weapon.id + weapon.currentLevel).join();
+    if (state === this.shownWeapons) return;
+    this.shownWeapons = state;
+    this.weaponList.removeAll(true);
+    weapons.forEach((weapon, i) => {
+      const x = 12 + i * 46;
+      this.weaponList.add([
+        this.add.image(x, 0, upgradeIconKey(weapon.id)).setDisplaySize(32, 32),
+        this.add.text(x + 15, 0, `${weapon.currentLevel}`, { fontFamily: 'monospace', fontSize: '13px', color: '#ffffff' }).setOrigin(0, 0.5),
+      ]);
+    });
   }
 
   /**

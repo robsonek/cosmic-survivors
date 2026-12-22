@@ -8,14 +8,14 @@ const enemyAt = (x: number, y: number, extra: Partial<Enemy> = {}): Enemy => ({
   x, y, hp: 1000, hitRadius: 40, isDead: false, isBoss: false, slowTimer: 0, slowFactor: 1, bladeTimer: 0, ...extra,
 });
 
-function setup(weapon: WeaponId, enemies: Enemy[], level = 1) {
+function setup(weapon: WeaponId, enemies: Enemy[], level = 1, fireRate = 1) {
   const weapons = new AutoWeapons<Enemy>();
   const fireMissiles = vi.fn();
   const context: WeaponContext<Enemy> = {
     player: { x: 0, y: 0 },
     enemies,
     levelOf: (id) => (id === weapon ? level : 0),
-    fireRate: 1,
+    fireRate,
     areaMultiplier: 1,
     damage: (enemy, amount) => { enemy.hp -= amount; },
     fireMissiles,
@@ -52,6 +52,12 @@ describe('orbital blades', () => {
     const enemy = enemyAt(95, 0, { hitRadius: 400 });
     setup('orbital_blades', [enemy]).run(1);
     expect(enemy.hp).toBe(1000 - 3 * WEAPON_LEVELS.orbital_blades[0].damage);
+  });
+
+  it('hits more often with a fire rate bonus', () => {
+    const enemy = enemyAt(95, 0, { hitRadius: 400 });
+    setup('orbital_blades', [enemy], 1, 2).run(1);
+    expect(enemy.hp).toBeLessThanOrEqual(1000 - 5 * WEAPON_LEVELS.orbital_blades[0].damage);
   });
 
   it('leaves distant enemies alone', () => {

@@ -39,6 +39,7 @@ interface Point {
 export const WEAPON_COLORS = {
   lightning: 0xb9a0ff,
   blades: 0x39ffd0,
+  missiles: 0xff5bd0,
   freeze: 0x8fe9ff,
   blackHole: 0xa040ff,
 } as const;
@@ -143,7 +144,7 @@ export class AutoWeapons<T extends WeaponTarget> {
       return;
     }
     const { damage, count, radius } = WEAPON_LEVELS.orbital_blades[level - 1];
-    this.bladeAngle += BLADE_SPEED * dt;
+    this.bladeAngle += BLADE_SPEED * ctx.fireRate * dt;
     this.blades = Array.from({ length: count }, (_, i) => {
       const angle = this.bladeAngle + (i / count) * Math.PI * 2;
       return {
@@ -156,7 +157,7 @@ export class AutoWeapons<T extends WeaponTarget> {
       enemy.bladeTimer -= dt;
       if (enemy.bladeTimer > 0) continue;
       if (this.blades.some((blade) => distance(blade, enemy) <= BLADE_REACH + enemy.hitRadius * 0.7)) {
-        enemy.bladeTimer = BLADE_HIT_INTERVAL;
+        enemy.bladeTimer = BLADE_HIT_INTERVAL / ctx.fireRate;
         ctx.damage(enemy, damage, WEAPON_COLORS.blades);
       }
     }

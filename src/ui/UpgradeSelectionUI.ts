@@ -14,6 +14,8 @@
 import * as Phaser from 'phaser';
 import type { IUIComponent } from '@shared/interfaces/IUI';
 import { UIFonts, UIDepth } from './UIConstants';
+import { isMobile } from '../mobile/MobileDetector';
+import { PANEL_COLOR, drawNeonHexagon, neonPanelPoints } from '../visuals/NeonUi';
 
 // ============================================
 // IUpgrade Interface
@@ -29,6 +31,7 @@ export interface IUpgrade {
   id: string;
   name: string;
   description: string;
+  /** Texture key */
   icon: string;
   level: number;
   maxLevel: number;
@@ -39,35 +42,21 @@ export interface IUpgrade {
 // Neon Color Palette
 // ============================================
 
-const NeonColors = {
-  CYAN: 0x00ffff,
-  MAGENTA: 0xff00ff,
-  GREEN: 0x39ff14,
-  YELLOW: 0xffff00,
-  ORANGE: 0xff6600,
-  PURPLE: 0x9d00ff,
-  PINK: 0xff1493,
-  BLUE: 0x00bfff,
+const TEXT_COLOR = '#ffffff';
+const MUTED_TEXT_COLOR = '#aab4d8';
+const TITLE_COLOR = '#00f0ff';
+const CARD_CUT = 26;
+const ICON_Y = -78;
 
-  // Background colors
-  DARK_BG: 0x0a0a1a,
-  CARD_BG: 0x12122a,
-  OVERLAY: 0x000011,
-
-  // Text colors
-  TEXT_PRIMARY: 0xffffff,
-  TEXT_SECONDARY: 0xaaaacc,
-  TEXT_ACCENT: 0x00ffff,
-} as const;
-
-// Rarity to neon color mapping
 const RarityColors: Record<string, number> = {
-  common: NeonColors.TEXT_SECONDARY,
-  uncommon: NeonColors.GREEN,
-  rare: NeonColors.CYAN,
-  epic: NeonColors.MAGENTA,
-  legendary: NeonColors.ORANGE,
+  common: 0x8fa8ff,
+  uncommon: 0x39ff88,
+  rare: 0x00d9ff,
+  epic: 0xff2bd6,
+  legendary: 0xff8a2b,
 };
+
+const toCss = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 
 // ============================================
 // Configuration
@@ -105,7 +94,6 @@ export class UpgradeSelectionUI implements IUIComponent {
   /** Holds the cards; scaled down when they do not fit the screen. */
   private cardLayer: Phaser.GameObjects.Container;
   private overlay: Phaser.GameObjects.Graphics;
-  private scanlineOverlay: Phaser.GameObjects.Graphics;
   private title: Phaser.GameObjects.Text;
   private subtitle: Phaser.GameObjects.Text;
   private cards: UpgradeCard[] = [];
@@ -118,7 +106,6 @@ export class UpgradeSelectionUI implements IUIComponent {
   private onSelectCallback?: (upgrade: IUpgrade) => void;
   private keyboardHandler?: (event: KeyboardEvent) => void;
   private glowAnimationTimer?: Phaser.Time.TimerEvent;
-  private scanlineOffset: number = 0;
 
   constructor(scene: Phaser.Scene, config: UpgradeSelectionUIConfig) {
     this.id = `upgrade_selection_ui_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -141,10 +128,6 @@ export class UpgradeSelectionUI implements IUIComponent {
     // Create overlay background
     this.overlay = this.createOverlay();
     this.container.add(this.overlay);
-
-    // Create scanline effect overlay
-    this.scanlineOverlay = this.createScanlineOverlay();
-    this.container.add(this.scanlineOverlay);
 
     // Create title
     this.title = this.createTitle();
@@ -226,13 +209,14 @@ export class UpgradeSelectionUI implements IUIComponent {
    * @param upgrades Array of upgrades to display (max 3)
    * @param onSelect Callback function when upgrade is selected
    */
-  showUpgrades(upgrades: IUpgrade[], onSelect: (upgrade: IUpgrade) => void): void {
+  showUpgrades(upgrades: IUpgrade[], onSelect: (upgrade: IUpgrade) => void, title = 'CHOOSE UPGRADE'): void {
     if (upgrades.length === 0) {
       console.warn('UpgradeSelectionUI: No upgrades provided');
       return;
     }
 
     this.onSelectCallback = onSelect;
+    this.title.setText(title);
     this.clearCards();
 
     // Pause game physics
@@ -271,11 +255,8 @@ export class UpgradeSelectionUI implements IUIComponent {
   /**
    * Update method for animations.
    */
-  update(dt: number): void {
-    if (!this._visible) return;
-
-    // Update scanline effect
-    this.updateScanlines(dt);
+  update(_dt: number): void {
+    // Animated with tweens and timers only
   }
 
   /**
@@ -314,38 +295,8 @@ export class UpgradeSelectionUI implements IUIComponent {
     const { screenWidth, screenHeight } = this.config;
     graphics.clear();
 
-    // Base dark overlay
-    graphics.fillStyle(NeonColors.OVERLAY, 0.85);
+    graphics.fillStyle(0x02030a, 0.9);
     graphics.fillRect(0, 0, screenWidth, screenHeight);
-
-    // Subtle blue tint at top (vignette effect approximation)
-    graphics.fillStyle(NeonColors.BLUE, 0.05);
-    graphics.fillRect(0, 0, screenWidth, screenHeight / 3);
-
-    // Darker edges for vignette effect
-    graphics.fillStyle(0x000000, 0.2);
-    graphics.fillRect(0, 0, 50, screenHeight);
-    graphics.fillRect(screenWidth - 50, 0, 50, screenHeight);
-  }
-
-  private createScanlineOverlay(): Phaser.GameObjects.Graphics {
-    const graphics = this.scene.add.graphics();
-    graphics.setAlpha(0.03);
-    return graphics;
-  }
-
-  private updateScanlines(dt: number): void {
-    this.scanlineOffset = (this.scanlineOffset + dt * 50) % 4;
-
-    const { screenWidth, screenHeight } = this.config;
-    this.scanlineOverlay.clear();
-    this.scanlineOverlay.lineStyle(1, 0xffffff, 1);
-
-    for (let y = this.scanlineOffset; y < screenHeight; y += 4) {
-      this.scanlineOverlay.moveTo(0, y);
-      this.scanlineOverlay.lineTo(screenWidth, y);
-    }
-    this.scanlineOverlay.strokePath();
   }
 
   private createTitle(): Phaser.GameObjects.Text {
@@ -358,16 +309,11 @@ export class UpgradeSelectionUI implements IUIComponent {
       {
         fontFamily: UIFonts.MONO,
         fontSize: '42px',
-        color: '#00ffff',
-        stroke: '#004444',
-        strokeThickness: 2,
-        shadow: {
-          offsetX: 0,
-          offsetY: 0,
-          color: '#00ffff',
-          blur: 20,
-          fill: true,
-        },
+        color: TITLE_COLOR,
+        fontStyle: 'bold',
+        // Room for the glow, which would otherwise be cut to a rectangle
+        padding: { x: 40, y: 40 },
+        shadow: { offsetX: 0, offsetY: 0, color: TITLE_COLOR, blur: 18, fill: true },
       }
     );
     title.setOrigin(0.5);
@@ -381,11 +327,11 @@ export class UpgradeSelectionUI implements IUIComponent {
     const subtitle = this.scene.add.text(
       screenWidth / 2,
       115,
-      'Press 1, 2, or 3 to select quickly',
+      isMobile() ? 'Tap a card' : 'Click a card or press 1, 2 or 3',
       {
         fontFamily: UIFonts.MONO,
         fontSize: '16px',
-        color: Phaser.Display.Color.IntegerToColor(NeonColors.TEXT_SECONDARY).rgba,
+        color: MUTED_TEXT_COLOR,
       }
     );
     subtitle.setOrigin(0.5);
@@ -411,14 +357,14 @@ export class UpgradeSelectionUI implements IUIComponent {
 
   private createCard(upgrade: IUpgrade, index: number, x: number, y: number): UpgradeCard {
     const { cardWidth, cardHeight } = this.config;
-    const rarityColor = RarityColors[upgrade.rarity || 'common'] || NeonColors.CYAN;
+    const rarityColor = RarityColors[upgrade.rarity || 'common'];
 
     const cardContainer = this.scene.add.container(x, y);
     this.cardLayer.add(cardContainer);
 
     // Glow layer (behind card)
     const glowGraphics = this.scene.add.graphics();
-    this.drawCardGlow(glowGraphics, cardWidth, cardHeight, rarityColor, 0.3);
+    this.drawCardGlow(glowGraphics, cardWidth, cardHeight, rarityColor);
     cardContainer.add(glowGraphics);
 
     // Main background
@@ -443,114 +389,31 @@ export class UpgradeSelectionUI implements IUIComponent {
     };
   }
 
-  private drawCardGlow(
-    graphics: Phaser.GameObjects.Graphics,
-    width: number,
-    height: number,
-    color: number,
-    intensity: number
-  ): void {
-    graphics.clear();
-
-    // Outer glow layers
-    const glowLayers = [
-      { offset: 12, alpha: intensity * 0.1 },
-      { offset: 8, alpha: intensity * 0.2 },
-      { offset: 4, alpha: intensity * 0.3 },
-    ];
-
-    glowLayers.forEach(layer => {
-      graphics.fillStyle(color, layer.alpha);
-      graphics.fillRoundedRect(
-        -width / 2 - layer.offset,
-        -height / 2 - layer.offset,
-        width + layer.offset * 2,
-        height + layer.offset * 2,
-        16 + layer.offset / 2
-      );
-    });
+  private drawCardGlow(graphics: Phaser.GameObjects.Graphics, width: number, height: number, color: number): void {
+    const outline = neonPanelPoints(-width / 2, -height / 2, width, height, CARD_CUT);
+    for (const [lineWidth, alpha] of [[26, 0.05], [17, 0.09], [10, 0.18], [5, 0.35]]) {
+      graphics.lineStyle(lineWidth, color, alpha).strokePoints(outline, true, true);
+    }
   }
 
   private drawCardBackground(
     graphics: Phaser.GameObjects.Graphics,
     width: number,
     height: number,
-    borderColor: number,
-    highlighted: boolean
-  ): void {
-    graphics.clear();
-
-    const x = -width / 2;
-    const y = -height / 2;
-    const radius = 14;
-    const borderWidth = highlighted ? 3 : 2;
-
-    // Outer border (neon glow effect)
-    if (highlighted) {
-      graphics.lineStyle(6, borderColor, 0.3);
-      graphics.strokeRoundedRect(x - 2, y - 2, width + 4, height + 4, radius + 2);
-    }
-
-    // Main border
-    graphics.lineStyle(borderWidth, borderColor, highlighted ? 1 : 0.7);
-    graphics.strokeRoundedRect(x, y, width, height, radius);
-
-    // Background fill with gradient effect
-    graphics.fillStyle(NeonColors.CARD_BG, 0.95);
-    graphics.fillRoundedRect(x + borderWidth, y + borderWidth, width - borderWidth * 2, height - borderWidth * 2, radius - 2);
-
-    // Inner highlight line at top
-    graphics.lineStyle(1, borderColor, 0.3);
-    graphics.beginPath();
-    graphics.moveTo(x + 20, y + borderWidth + 1);
-    graphics.lineTo(x + width - 20, y + borderWidth + 1);
-    graphics.strokePath();
-
-    // Corner accents
-    this.drawCornerAccents(graphics, x, y, width, height, borderColor, highlighted);
-  }
-
-  private drawCornerAccents(
-    graphics: Phaser.GameObjects.Graphics,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
     color: number,
     highlighted: boolean
   ): void {
-    const accentSize = highlighted ? 20 : 15;
-    const alpha = highlighted ? 1 : 0.5;
+    const [x, y] = [-width / 2, -height / 2];
+    const outline = neonPanelPoints(x, y, width, height, CARD_CUT);
+    graphics.clear();
+    graphics.fillStyle(PANEL_COLOR, 0.96).fillPoints(outline, true);
+    graphics.fillStyle(color, highlighted ? 0.14 : 0.06).fillPoints(outline, true);
+    graphics.lineStyle(highlighted ? 3 : 2, color, 1).strokePoints(outline, true, true);
 
-    graphics.lineStyle(2, color, alpha);
-
-    // Top-left
-    graphics.beginPath();
-    graphics.moveTo(x, y + accentSize);
-    graphics.lineTo(x, y);
-    graphics.lineTo(x + accentSize, y);
-    graphics.strokePath();
-
-    // Top-right
-    graphics.beginPath();
-    graphics.moveTo(x + width - accentSize, y);
-    graphics.lineTo(x + width, y);
-    graphics.lineTo(x + width, y + accentSize);
-    graphics.strokePath();
-
-    // Bottom-left
-    graphics.beginPath();
-    graphics.moveTo(x, y + height - accentSize);
-    graphics.lineTo(x, y + height);
-    graphics.lineTo(x + accentSize, y + height);
-    graphics.strokePath();
-
-    // Bottom-right
-    graphics.beginPath();
-    graphics.moveTo(x + width - accentSize, y + height);
-    graphics.lineTo(x + width, y + height);
-    graphics.lineTo(x + width, y + height - accentSize);
-    graphics.strokePath();
+    // Short bright strokes along the cut corners
+    graphics.lineStyle(2, 0xffffff, highlighted ? 0.9 : 0.5);
+    graphics.lineBetween(x + CARD_CUT, y, x, y + CARD_CUT);
+    graphics.lineBetween(x + width, y + height - CARD_CUT, x + width - CARD_CUT, y + height);
   }
 
   private addCardContent(
@@ -559,177 +422,49 @@ export class UpgradeSelectionUI implements IUIComponent {
     index: number,
     width: number,
     height: number,
-    rarityColor: number
-  ): void {
-    const colorStr = Phaser.Display.Color.IntegerToColor(rarityColor).rgba;
-
-    // Key number indicator (top-left)
-    const keyIndicator = this.scene.add.text(
-      -width / 2 + 15,
-      -height / 2 + 12,
-      `[${index + 1}]`,
-      {
-        fontFamily: UIFonts.MONO,
-        fontSize: '14px',
-        color: colorStr,
-      }
-    );
-    container.add(keyIndicator);
-
-    // Rarity label (top-right)
-    const rarityLabel = this.scene.add.text(
-      width / 2 - 15,
-      -height / 2 + 12,
-      (upgrade.rarity || 'common').toUpperCase(),
-      {
-        fontFamily: UIFonts.MONO,
-        fontSize: '11px',
-        color: colorStr,
-      }
-    );
-    rarityLabel.setOrigin(1, 0);
-    container.add(rarityLabel);
-
-    // Icon area with hexagon background
-    const iconBg = this.scene.add.graphics();
-    this.drawHexagonIcon(iconBg, 0, -height / 4 + 10, 45, rarityColor);
-    container.add(iconBg);
-
-    // Icon (emoji or texture)
-    if (this.scene.textures.exists(upgrade.icon)) {
-      const icon = this.scene.add.image(0, -height / 4 + 10, upgrade.icon);
-      icon.setDisplaySize(55, 55);
-      container.add(icon);
-    } else {
-      // Use icon as emoji/text
-      const iconText = this.scene.add.text(0, -height / 4 + 10, upgrade.icon || '?', {
-        fontFamily: UIFonts.MONO,
-        fontSize: '36px',
-        color: '#ffffff',
-      });
-      iconText.setOrigin(0.5);
-      container.add(iconText);
-    }
-
-    // Upgrade name
-    const nameText = this.scene.add.text(0, 35, upgrade.name, {
-      fontFamily: UIFonts.MONO,
-      fontSize: '18px',
-      color: '#ffffff',
-      fontStyle: 'bold',
-      align: 'center',
-      wordWrap: { width: width - 30 },
-    });
-    nameText.setOrigin(0.5);
-    container.add(nameText);
-
-    // Level indicator with stars
-    const levelContainer = this.createLevelIndicator(upgrade.level, upgrade.maxLevel, rarityColor);
-    levelContainer.setPosition(0, 65);
-    container.add(levelContainer);
-
-    // Description
-    const descText = this.scene.add.text(0, 100, upgrade.description, {
-      fontFamily: UIFonts.MONO,
-      fontSize: '13px',
-      color: Phaser.Display.Color.IntegerToColor(NeonColors.TEXT_SECONDARY).rgba,
-      align: 'center',
-      wordWrap: { width: width - 35 },
-      lineSpacing: 4,
-    });
-    descText.setOrigin(0.5, 0);
-    container.add(descText);
-
-    // Bottom separator line
-    const separatorY = height / 2 - 45;
-    const separator = this.scene.add.graphics();
-    separator.lineStyle(1, rarityColor, 0.3);
-    separator.moveTo(-width / 2 + 20, separatorY);
-    separator.lineTo(width / 2 - 20, separatorY);
-    separator.strokePath();
-    container.add(separator);
-
-    // Select hint
-    const hintText = this.scene.add.text(0, height / 2 - 25, 'CLICK TO SELECT', {
-      fontFamily: UIFonts.MONO,
-      fontSize: '12px',
-      color: colorStr,
-    });
-    hintText.setOrigin(0.5);
-    hintText.setAlpha(0.7);
-    container.add(hintText);
-  }
-
-  private drawHexagonIcon(
-    graphics: Phaser.GameObjects.Graphics,
-    cx: number,
-    cy: number,
-    radius: number,
     color: number
   ): void {
-    const points: { x: number; y: number }[] = [];
-
-    for (let i = 0; i < 6; i++) {
-      const angle = (Math.PI / 3) * i - Math.PI / 2;
-      points.push({
-        x: cx + radius * Math.cos(angle),
-        y: cy + radius * Math.sin(angle),
+    const addText = (x: number, y: number, text: string, size: number, css: string, bold = false): Phaser.GameObjects.Text => {
+      const label = this.scene.add.text(x, y, text, {
+        fontFamily: UIFonts.MONO,
+        fontSize: `${size}px`,
+        fontStyle: bold ? 'bold' : 'normal',
+        color: css,
+        align: 'center',
+        wordWrap: { width: width - 36 },
+        lineSpacing: 5,
       });
-    }
+      container.add(label);
+      return label;
+    };
 
-    // Fill
-    graphics.fillStyle(NeonColors.DARK_BG, 0.9);
-    graphics.beginPath();
-    graphics.moveTo(points[0].x, points[0].y);
-    for (let i = 1; i < points.length; i++) {
-      graphics.lineTo(points[i].x, points[i].y);
-    }
-    graphics.closePath();
-    graphics.fillPath();
+    addText(width / 2 - 16, -height / 2 + 14, (upgrade.rarity || 'common').toUpperCase(), 12, toCss(color), true).setOrigin(1, 0);
 
-    // Border
-    graphics.lineStyle(2, color, 0.8);
-    graphics.beginPath();
-    graphics.moveTo(points[0].x, points[0].y);
-    for (let i = 1; i < points.length; i++) {
-      graphics.lineTo(points[i].x, points[i].y);
-    }
-    graphics.closePath();
-    graphics.strokePath();
+    const iconFrame = this.scene.add.graphics();
+    drawNeonHexagon(iconFrame, 0, ICON_Y, 56, color);
+    container.add(iconFrame);
+    container.add(this.scene.add.image(0, ICON_Y, upgrade.icon).setDisplaySize(84, 84));
+
+    addText(0, 14, upgrade.name, 20, TEXT_COLOR, true).setOrigin(0.5);
+    container.add(this.createLevelIndicator(upgrade.level, upgrade.maxLevel, color).setPosition(0, 44));
+    addText(0, 66, upgrade.description, 15, MUTED_TEXT_COLOR).setOrigin(0.5, 0);
+    if (!isMobile()) addText(0, height / 2 - 26, `${index + 1}`, 20, toCss(color), true).setOrigin(0.5);
   }
 
-  private createLevelIndicator(level: number, maxLevel: number, color: number): Phaser.GameObjects.Container {
-    const container = this.scene.add.container(0, 0);
-    const starSize = 14;
-    const gap = 4;
-    const totalWidth = maxLevel * starSize + (maxLevel - 1) * gap;
-    const startX = -totalWidth / 2 + starSize / 2;
-
+  /** One segment per level: owned ones are filled, the one on offer is outlined brightly. */
+  private createLevelIndicator(level: number, maxLevel: number, color: number): Phaser.GameObjects.Graphics {
+    const [width, height, gap] = [30, 7, 7];
+    const start = -(maxLevel * width + (maxLevel - 1) * gap) / 2;
+    const graphics = this.scene.add.graphics();
     for (let i = 0; i < maxLevel; i++) {
-      const x = startX + i * (starSize + gap);
-      const filled = i < level;
-
-      const star = this.scene.add.text(x, 0, filled ? '\u2605' : '\u2606', {
-        fontFamily: UIFonts.MONO,
-        fontSize: `${starSize}px`,
-        color: filled
-          ? Phaser.Display.Color.IntegerToColor(color).rgba
-          : Phaser.Display.Color.IntegerToColor(NeonColors.TEXT_SECONDARY).rgba,
-      });
-      star.setOrigin(0.5);
-      container.add(star);
+      const outline = neonPanelPoints(start + i * (width + gap), -height / 2, width, height, 3);
+      if (i < level) {
+        graphics.lineStyle(6, color, 0.25).strokePoints(outline, true, true);
+        graphics.fillStyle(color, 1).fillPoints(outline, true);
+      }
+      graphics.lineStyle(1.5, i === level ? 0xffffff : color, i <= level ? 1 : 0.4).strokePoints(outline, true, true);
     }
-
-    // Level text below stars
-    const levelText = this.scene.add.text(0, 16, `LV.${level}/${maxLevel}`, {
-      fontFamily: UIFonts.MONO,
-      fontSize: '11px',
-      color: Phaser.Display.Color.IntegerToColor(NeonColors.TEXT_SECONDARY).rgba,
-    });
-    levelText.setOrigin(0.5);
-    container.add(levelText);
-
-    return container;
+    return graphics;
   }
 
   // ============================================
@@ -787,11 +522,11 @@ export class UpgradeSelectionUI implements IUIComponent {
     card.isHovered = true;
     this.hoveredIndex = index;
 
-    const rarityColor = RarityColors[card.upgrade.rarity || 'common'] || NeonColors.CYAN;
+    const rarityColor = RarityColors[card.upgrade.rarity || 'common'];
 
     // Redraw with highlight
     this.drawCardBackground(card.background, this.config.cardWidth, this.config.cardHeight, rarityColor, true);
-    this.drawCardGlow(card.glowGraphics, this.config.cardWidth, this.config.cardHeight, rarityColor, 0.6);
+    card.glowGraphics.setAlpha(1);
 
     // Scale up animation
     this.scene.tweens.add({
@@ -814,11 +549,10 @@ export class UpgradeSelectionUI implements IUIComponent {
       this.hoveredIndex = -1;
     }
 
-    const rarityColor = RarityColors[card.upgrade.rarity || 'common'] || NeonColors.CYAN;
+    const rarityColor = RarityColors[card.upgrade.rarity || 'common'];
 
     // Redraw without highlight
     this.drawCardBackground(card.background, this.config.cardWidth, this.config.cardHeight, rarityColor, false);
-    this.drawCardGlow(card.glowGraphics, this.config.cardWidth, this.config.cardHeight, rarityColor, 0.3);
 
     // Scale down animation
     this.scene.tweens.add({
@@ -839,7 +573,7 @@ export class UpgradeSelectionUI implements IUIComponent {
     this._interactive = false;
     this.stopGlowAnimation();
 
-    const rarityColor = RarityColors[card.upgrade.rarity || 'common'] || NeonColors.CYAN;
+    const rarityColor = RarityColors[card.upgrade.rarity || 'common'];
 
     // Pulse animation on selected card
     card.pulseTween = this.scene.tweens.add({
@@ -854,13 +588,8 @@ export class UpgradeSelectionUI implements IUIComponent {
     // Flash effect
     const flash = this.scene.add.graphics();
     flash.fillStyle(rarityColor, 0.6);
-    flash.fillRoundedRect(
-      -this.config.cardWidth / 2,
-      -this.config.cardHeight / 2,
-      this.config.cardWidth,
-      this.config.cardHeight,
-      14
-    );
+    const { cardWidth, cardHeight } = this.config;
+    flash.fillPoints(neonPanelPoints(-cardWidth / 2, -cardHeight / 2, cardWidth, cardHeight, CARD_CUT), true);
     card.container.add(flash);
 
     this.scene.tweens.add({
@@ -996,20 +725,10 @@ export class UpgradeSelectionUI implements IUIComponent {
       delay: 50,
       callback: () => {
         glowPhase += 0.1;
-        const intensity = 0.3 + Math.sin(glowPhase) * 0.15;
-
-        this.cards.forEach(card => {
-          if (!card.isHovered) {
-            const rarityColor = RarityColors[card.upgrade.rarity || 'common'] || NeonColors.CYAN;
-            this.drawCardGlow(
-              card.glowGraphics,
-              this.config.cardWidth,
-              this.config.cardHeight,
-              rarityColor,
-              intensity
-            );
-          }
-        });
+        const alpha = 0.7 + Math.sin(glowPhase) * 0.25;
+        for (const card of this.cards) {
+          if (!card.isHovered) card.glowGraphics.setAlpha(alpha);
+        }
       },
       loop: true,
     });

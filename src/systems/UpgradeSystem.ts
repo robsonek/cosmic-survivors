@@ -19,8 +19,6 @@ export interface IUpgrade {
     name: string;
     /** Description shown to player */
     description: string;
-    /** Icon (emoji or sprite key) */
-    icon: string;
     /** Maximum level this upgrade can reach */
     maxLevel: number;
     /** Current level of the upgrade (0 = not acquired) */
@@ -148,33 +146,33 @@ export class UpgradeSystem {
      * Initialize all predefined upgrades
      */
     private initializeUpgrades(): void {
-        const definitions: Pick<IUpgrade, 'id' | 'name' | 'icon' | 'category' | 'rarity'>[] = [
-            { id: 'hp_boost', name: 'Vital Force', icon: '❤️', category: UpgradeCategory.DEFENSE, rarity: UpgradeRarity.COMMON },
-            { id: 'hp_regen', name: 'Regeneration', icon: '💚', category: UpgradeCategory.DEFENSE, rarity: UpgradeRarity.UNCOMMON },
-            { id: 'shield', name: 'Energy Shield', icon: '🛡️', category: UpgradeCategory.DEFENSE, rarity: UpgradeRarity.RARE },
-            { id: 'damage_boost', name: 'Power Strike', icon: '⚔️', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.COMMON },
-            { id: 'fire_rate', name: 'Rapid Fire', icon: '🔥', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.COMMON },
-            { id: 'extra_projectile', name: 'Multishot', icon: '🎯', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.RARE },
-            { id: 'piercing', name: 'Piercing Rounds', icon: '📍', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.EPIC },
-            { id: 'critical_hit', name: 'Critical Strike', icon: '💥', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.UNCOMMON },
-            { id: 'move_speed', name: 'Swift Feet', icon: '👟', category: UpgradeCategory.UTILITY, rarity: UpgradeRarity.COMMON },
-            { id: 'xp_magnet', name: 'XP Magnet', icon: '🧲', category: UpgradeCategory.UTILITY, rarity: UpgradeRarity.COMMON },
-            { id: 'vampirism', name: 'Vampirism', icon: '🦇', category: UpgradeCategory.SPECIAL, rarity: UpgradeRarity.EPIC },
-            { id: 'explosion', name: 'Explosive Rounds', icon: '💣', category: UpgradeCategory.SPECIAL, rarity: UpgradeRarity.LEGENDARY },
-            { id: 'time_slow', name: 'Time Dilation', icon: '⏱️', category: UpgradeCategory.SPECIAL, rarity: UpgradeRarity.LEGENDARY },
-            { id: 'double_xp', name: 'Wisdom', icon: '📚', category: UpgradeCategory.UTILITY, rarity: UpgradeRarity.UNCOMMON },
-            { id: 'thorns', name: 'Thorns', icon: '🌵', category: UpgradeCategory.DEFENSE, rarity: UpgradeRarity.UNCOMMON },
-            { id: 'lucky', name: 'Lucky', icon: '🍀', category: UpgradeCategory.UTILITY, rarity: UpgradeRarity.UNCOMMON },
-            { id: 'berserker', name: 'Berserker', icon: '🔥', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.RARE },
-            { id: 'guardian_angel', name: 'Guardian Angel', icon: '👼', category: UpgradeCategory.DEFENSE, rarity: UpgradeRarity.EPIC },
-            { id: 'momentum', name: 'Momentum', icon: '💨', category: UpgradeCategory.UTILITY, rarity: UpgradeRarity.UNCOMMON },
-            { id: 'glass_cannon', name: 'Glass Cannon', icon: '💎', category: UpgradeCategory.SPECIAL, rarity: UpgradeRarity.EPIC },
-            { id: 'area_master', name: 'Area Master', icon: '🔮', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.UNCOMMON },
-            { id: 'lightning_chain', name: 'Lightning Chain', icon: '⚡', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
-            { id: 'orbital_blades', name: 'Orbital Blades', icon: '🌀', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
-            { id: 'missile_swarm', name: 'Missile Swarm', icon: '🚀', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
-            { id: 'freeze_ray', name: 'Freeze Ray', icon: '❄️', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
-            { id: 'black_hole', name: 'Black Hole', icon: '🕳️', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
+        const definitions: Pick<IUpgrade, 'id' | 'name' | 'category' | 'rarity'>[] = [
+            { id: 'hp_boost', name: 'Vital Force', category: UpgradeCategory.DEFENSE, rarity: UpgradeRarity.COMMON },
+            { id: 'hp_regen', name: 'Regeneration', category: UpgradeCategory.DEFENSE, rarity: UpgradeRarity.UNCOMMON },
+            { id: 'shield', name: 'Energy Shield', category: UpgradeCategory.DEFENSE, rarity: UpgradeRarity.RARE },
+            { id: 'damage_boost', name: 'Power Strike', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.COMMON },
+            { id: 'fire_rate', name: 'Rapid Fire', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.COMMON },
+            { id: 'extra_projectile', name: 'Multishot', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.RARE },
+            { id: 'piercing', name: 'Piercing Rounds', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.EPIC },
+            { id: 'critical_hit', name: 'Critical Strike', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.UNCOMMON },
+            { id: 'move_speed', name: 'Swift Feet', category: UpgradeCategory.UTILITY, rarity: UpgradeRarity.COMMON },
+            { id: 'xp_magnet', name: 'XP Magnet', category: UpgradeCategory.UTILITY, rarity: UpgradeRarity.COMMON },
+            { id: 'vampirism', name: 'Vampirism', category: UpgradeCategory.SPECIAL, rarity: UpgradeRarity.EPIC },
+            { id: 'explosion', name: 'Explosive Rounds', category: UpgradeCategory.SPECIAL, rarity: UpgradeRarity.LEGENDARY },
+            { id: 'time_slow', name: 'Time Dilation', category: UpgradeCategory.SPECIAL, rarity: UpgradeRarity.LEGENDARY },
+            { id: 'double_xp', name: 'Wisdom', category: UpgradeCategory.UTILITY, rarity: UpgradeRarity.UNCOMMON },
+            { id: 'thorns', name: 'Thorns', category: UpgradeCategory.DEFENSE, rarity: UpgradeRarity.UNCOMMON },
+            { id: 'lucky', name: 'Lucky', category: UpgradeCategory.UTILITY, rarity: UpgradeRarity.UNCOMMON },
+            { id: 'berserker', name: 'Berserker', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.RARE },
+            { id: 'guardian_angel', name: 'Guardian Angel', category: UpgradeCategory.DEFENSE, rarity: UpgradeRarity.EPIC },
+            { id: 'momentum', name: 'Momentum', category: UpgradeCategory.UTILITY, rarity: UpgradeRarity.UNCOMMON },
+            { id: 'glass_cannon', name: 'Glass Cannon', category: UpgradeCategory.SPECIAL, rarity: UpgradeRarity.EPIC },
+            { id: 'area_master', name: 'Area Master', category: UpgradeCategory.OFFENSE, rarity: UpgradeRarity.UNCOMMON },
+            { id: 'lightning_chain', name: 'Lightning Chain', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
+            { id: 'orbital_blades', name: 'Orbital Blades', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
+            { id: 'missile_swarm', name: 'Missile Swarm', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
+            { id: 'freeze_ray', name: 'Freeze Ray', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
+            { id: 'black_hole', name: 'Black Hole', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
         ];
 
         // Register all upgrades

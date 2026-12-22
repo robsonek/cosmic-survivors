@@ -32,3 +32,12 @@ export function drawNeonHexagon(g: Graphics, x: number, y: number, radius: numbe
   g.fillStyle(PANEL_COLOR, 0.85).fillPoints(points, true);
   for (const [width, strength] of GLOW_WIDTHS) g.lineStyle(width, color, strength).strokePoints(points, true, true);
 }
+
+/** Panel with two cut corners, angular like the ships. */
+export function neonPanelPoints(x: number, y: number, width: number, height: number, cut: number): Phaser.Math.Vector2[] {
+  const [right, bottom] = [x + width, y + height];
+  return [
+    { x: x + cut, y }, { x: right, y }, { x: right, y: bottom - cut },
+    { x: right - cut, y: bottom }, { x, y: bottom }, { x, y: y + cut },
+  ] as Phaser.Math.Vector2[];
+}
