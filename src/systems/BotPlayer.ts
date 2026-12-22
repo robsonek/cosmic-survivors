@@ -37,8 +37,8 @@ const PICKUP_PULL = 0.0065;
 
 export function decideBotMove(view: BotView): BotDecision {
   const { player, bounds } = view;
-  let forceX = (bounds.width / 2 - player.x) * CENTER_PULL_X;
-  let forceY = (bounds.height / 2 - player.y) * CENTER_PULL_Y;
+  let forceX = 0;
+  let forceY = 0;
   let target: Point | null = null;
   let closest = Infinity;
   let inUltimateRange = 0;
@@ -79,6 +79,10 @@ export function decideBotMove(view: BotView): BotDecision {
   if (pickup && pickupDist > 1) {
     forceX += ((pickup.x - player.x) / pickupDist) * PICKUP_PULL;
     forceY += ((pickup.y - player.y) / pickupDist) * PICKUP_PULL;
+  } else {
+    // Only when idle: together both pulls could cancel out and leave the bot stuck
+    forceX += (bounds.width / 2 - player.x) * CENTER_PULL_X;
+    forceY += (bounds.height / 2 - player.y) * CENTER_PULL_Y;
   }
 
   const force = Math.hypot(forceX, forceY);

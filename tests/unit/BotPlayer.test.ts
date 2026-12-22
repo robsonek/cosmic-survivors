@@ -30,6 +30,11 @@ describe('decideBotMove', () => {
     expect(decideBotMove(view({ pickups, enemies: [{ x: 720, y: 360 }] })).moveX).toBeLessThan(0);
   });
 
+  it('is not held back by the center when a pickup lies near the edge', () => {
+    const decision = decideBotMove(view({ player: { x: 1000, y: 360 }, pickups: [{ x: 1240, y: 360 }] }));
+    expect(decision.moveX).toBe(1);
+  });
+
   it('uses the shield only when hurt and in danger', () => {
     const enemies = [{ x: 700, y: 360 }];
     expect(decideBotMove(view({ enemies })).shield).toBe(false);
