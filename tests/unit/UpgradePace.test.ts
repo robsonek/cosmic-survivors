@@ -92,6 +92,15 @@ describe('weapon evolutions', () => {
     for (let i = 0; i < 50; i++) expect(offered()).not.toContain('supernova');
   });
 
+  it('reaches every evolution when more are ready than there are cards', () => {
+    for (const id of EVOLUTION_IDS) {
+      const { weapon, needs } = EVOLUTIONS[id];
+      pick(weapon, weapon, weapon, needs);
+    }
+    const seen = new Set(Array.from({ length: 200 }, offered).flat());
+    expect([...seen].sort()).toEqual([...EVOLUTION_IDS].sort());
+  });
+
   it('is never offered too early', () => {
     pick('black_hole');
     for (let i = 0; i < 50; i++) expect(offered().some((id) => isEvolutionId(id))).toBe(false);
