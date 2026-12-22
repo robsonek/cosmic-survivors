@@ -4,21 +4,21 @@ import { resolve } from 'path';
 export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
-      '@core': resolve(__dirname, 'src/core'),
-      '@ecs': resolve(__dirname, 'src/ecs'),
-      '@rendering': resolve(__dirname, 'src/rendering'),
-      '@physics': resolve(__dirname, 'src/physics'),
-      '@ai': resolve(__dirname, 'src/ai'),
-      '@weapons': resolve(__dirname, 'src/weapons'),
-      '@combat': resolve(__dirname, 'src/combat'),
-      '@networking': resolve(__dirname, 'src/networking'),
-      '@procedural': resolve(__dirname, 'src/procedural'),
-      '@ui': resolve(__dirname, 'src/ui'),
-      '@audio': resolve(__dirname, 'src/audio'),
-      '@meta': resolve(__dirname, 'src/meta'),
-      '@shared': resolve(__dirname, 'src/shared'),
-      '@entities': resolve(__dirname, 'src/entities'),
-      '@data': resolve(__dirname, 'data'),
+      '@core': resolve(import.meta.dirname, 'src/core'),
+      '@ecs': resolve(import.meta.dirname, 'src/ecs'),
+      '@rendering': resolve(import.meta.dirname, 'src/rendering'),
+      '@physics': resolve(import.meta.dirname, 'src/physics'),
+      '@ai': resolve(import.meta.dirname, 'src/ai'),
+      '@weapons': resolve(import.meta.dirname, 'src/weapons'),
+      '@combat': resolve(import.meta.dirname, 'src/combat'),
+      '@networking': resolve(import.meta.dirname, 'src/networking'),
+      '@procedural': resolve(import.meta.dirname, 'src/procedural'),
+      '@ui': resolve(import.meta.dirname, 'src/ui'),
+      '@audio': resolve(import.meta.dirname, 'src/audio'),
+      '@meta': resolve(import.meta.dirname, 'src/meta'),
+      '@shared': resolve(import.meta.dirname, 'src/shared'),
+      '@entities': resolve(import.meta.dirname, 'src/entities'),
+      '@data': resolve(import.meta.dirname, 'data'),
     },
   },
   server: {
@@ -31,13 +31,14 @@ export default defineConfig(({ command }) => ({
     target: 'esnext',
     outDir: 'dist/game',
     sourcemap: true,
-    minify: 'esbuild',
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          phaser: ['phaser'],
-          bitecs: ['bitecs'],
-          nakama: ['@heroiclabs/nakama-js'],
+        codeSplitting: {
+          groups: [
+            { name: 'phaser', test: /node_modules[\\/]phaser[\\/]/ },
+            { name: 'bitecs', test: /node_modules[\\/]bitecs[\\/]/ },
+            { name: 'nakama', test: /node_modules[\\/]@heroiclabs[\\/]/ },
+          ],
         },
       },
     },
