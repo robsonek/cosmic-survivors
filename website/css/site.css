@@ -85,6 +85,9 @@ section { padding: clamp(72px, 11vw, 150px) var(--side) 0; }
 [role=tab][aria-selected=true] { color: #fff; background: color-mix(in srgb, var(--c) 22%, var(--space)); }
 [role=tab]:focus-visible { outline-offset: -4px; }
 [role=tabpanel] > p { margin-top: 22px; font-size: 1.15rem; }
+[role=tabpanel] > .evolution { display: flex; gap: 16px; align-items: center; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 1rem; }
+.evolution svg { flex: none; width: 48px; height: 48px; }
+.evolution strong { color: var(--c); }
 [role=tabpanel] dl { display: flex; flex-wrap: wrap; gap: 6px 40px; margin-top: 10px; }
 [role=tabpanel] dl div { display: flex; gap: 10px; }
 [role=tabpanel] dt { color: var(--soft); }

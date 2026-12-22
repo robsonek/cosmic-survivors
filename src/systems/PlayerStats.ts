@@ -3,7 +3,7 @@
  * Upgrade ids must match the definitions in UpgradeSystem.
  */
 
-import { GLASS_CANNON_HP_PENALTY, WEAPON_IDS, isWeaponId, upgradeValue, type StatUpgradeId, type UpgradeId } from './upgradeValues';
+import { EVOLUTION_IDS, GLASS_CANNON_HP_PENALTY, WEAPON_IDS, isEvolutionId, isWeaponId, upgradeValue, type StatUpgradeId, type UpgradeId } from './upgradeValues';
 
 export interface PlayerStats {
   maxHp: number;
@@ -88,6 +88,7 @@ export const DYNAMIC_UPGRADE_IDS: readonly UpgradeId[] = [
   'momentum', // GameScene.registerMomentumKill
   'guardian_angel', // GameScene.tryGuardianAngelRevive
   ...WEAPON_IDS, // AutoWeapons
+  ...EVOLUTION_IDS, // AutoWeapons
 ];
 
 export const STAT_UPGRADE_IDS = [
@@ -101,7 +102,7 @@ export function computePlayerStats(
   const stats: PlayerStats = { ...BASE_PLAYER_STATS };
   for (const modifiers of [ADDITIVE, MULTIPLICATIVE]) {
     for (const { id, currentLevel } of upgrades) {
-      if (currentLevel > 0 && !isWeaponId(id)) modifiers[id]?.(stats, upgradeValue(id, currentLevel), currentLevel);
+      if (currentLevel > 0 && !isWeaponId(id) && !isEvolutionId(id)) modifiers[id]?.(stats, upgradeValue(id, currentLevel), currentLevel);
     }
   }
   stats.explosionRadius *= stats.areaMultiplier;

@@ -5,7 +5,9 @@ import {
   BEAM_FADE,
   BEAM_LENGTH,
   LIGHTNING_VISIBLE,
+  NOVA_VISIBLE,
   WEAPON_COLORS,
+  beamAngles,
   type AutoWeapons,
   type WeaponTarget,
 } from '../systems/AutoWeapons';
@@ -36,7 +38,10 @@ export class WeaponVisuals {
     this.time += dt;
     this.layer.clear();
     if (weapons.hole) this.drawHole(weapons.hole);
-    if (weapons.beam) this.drawBeam(player, weapons.beam);
+    for (const nova of weapons.novas) this.drawNova(nova);
+    if (weapons.beam) {
+      for (const angle of beamAngles(weapons.beam)) this.drawBeam(player, angle, weapons.beam.timeLeft);
+    }
     for (const bolt of weapons.bolts) this.drawBolt(bolt.points, bolt.ttl / LIGHTNING_VISIBLE);
     weapons.blades.forEach((blade) => this.drawBlade(blade, Math.atan2(blade.y - player.y, blade.x - player.x)));
   }
@@ -59,14 +64,14 @@ export class WeaponVisuals {
     this.layer.lineStyle(1.5, 0xffffff, alpha).strokePoints(asVectors(path));
   }
 
-  private drawBeam(player: Point, beam: { angle: number; timeLeft: number }): void {
-    const cos = Math.cos(beam.angle);
-    const sin = Math.sin(beam.angle);
+  private drawBeam(player: Point, angle: number, timeLeft: number): void {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
     const at = (along: number, across = 0): Point => ({
       x: player.x + cos * along - sin * across,
       y: player.y + sin * along + cos * across,
     });
-    const alpha = Math.min(1, beam.timeLeft / BEAM_FADE);
+    const alpha = Math.min(1, timeLeft / BEAM_FADE);
     const step = (BEAM_LENGTH - BEAM_START) / BEAM_SEGMENTS;
 
     // Short pieces, so the beam can shimmer along its length and fade out at the end
@@ -115,8 +120,27 @@ export class WeaponVisuals {
     this.layer.lineStyle(4, 0xffffff, 0.8 * alpha).strokeCircle(hole.x, hole.y, 12);
   }
 
-  private drawBlade(blade: Point, orbitAngle: number): void {
-    const spin = orbitAngle + Math.PI / 2;
+  /** A shock wave that runs outwards and leaves rays behind. */
+  private drawNova(nova: Point & { radius: number; ttl: number }): void {
+    const left = nova.ttl / NOVA_VISIBLE;
+    const reach = nova.radius * (1 - left ** 3);
+    const color = WEAPON_COLORS.nova;
+    this.layer.fillStyle(color, 0.28 * left).fillCircle(nova.x, nova.y, reach);
+    this.layer.fillStyle(0xffffff, 0.8 * left ** 2).fillCircle(nova.x, nova.y, reach * 0.35 * left);
+    for (const [width, alpha] of [[18, 0.15], [9, 0.4], [3, 1]]) {
+      this.layer.lineStyle(width, color, alpha * left).strokeCircle(nova.x, nova.y, reach);
+    }
+    for (let i = 0; i < 14; i++) {
+      const angle = (i / 14) * Math.PI * 2 + (i % 2) * 0.12;
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      const from = reach * (i % 2 ? 0.45 : 0.6);
+      this.layer.lineStyle(3, 0xffffff, 0.7 * left).lineBetween(nova.x + cos * from, nova.y + sin * from, nova.x + cos * reach * 0.95, nova.y + sin * reach * 0.95);
+    }
+  }
+
+  private drawBlade(blade: Point & { outer: boolean }, orbitAngle: number): void {
+    // The outer ring turns the other way, so its blades point the other way too
+    const spin = orbitAngle + (blade.outer ? -Math.PI / 2 : Math.PI / 2);
     const [cos, sin] = [Math.cos(spin), Math.sin(spin)];
     const at = (along: number, across: number) => ({
       x: blade.x + cos * along - sin * across,

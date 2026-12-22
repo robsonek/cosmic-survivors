@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ComboSystem } from '../../src/systems/ComboSystem';
 import { getUpgradeSystem } from '../../src/systems/UpgradeSystem';
-import { UPGRADE_VALUES, WEAPON_LEVELS, describeUpgrade, isWeaponId, upgradeValue } from '../../src/systems/upgradeValues';
+import { EVOLUTIONS, EVOLUTION_IDS, UPGRADE_VALUES, WEAPON_IDS, WEAPON_LEVELS, describeUpgrade, isEvolutionId, isWeaponId, upgradeValue } from '../../src/systems/upgradeValues';
 
 const system = getUpgradeSystem();
 
@@ -32,10 +32,9 @@ describe('upgrade values', () => {
   beforeEach(() => system.reset());
 
   it('gives every upgrade as many levels as it has values', () => {
-    for (const upgrade of system.getAllUpgrades()) {
-      expect(upgrade.maxLevel).toBe(
-        (isWeaponId(upgrade.id) ? WEAPON_LEVELS[upgrade.id] : UPGRADE_VALUES[upgrade.id]).length
-      );
+    for (const { id, maxLevel } of system.getAllUpgrades()) {
+      if (isEvolutionId(id)) expect(maxLevel).toBe(1);
+      else expect(maxLevel).toBe((isWeaponId(id) ? WEAPON_LEVELS[id] : UPGRADE_VALUES[id]).length);
     }
   });
 
@@ -58,5 +57,57 @@ describe('upgrade values', () => {
     system.selectUpgrade('freeze_ray');
     const offered = Array.from({ length: 50 }, () => system.getRandomUpgrades(3)).flat();
     expect(offered.some((u) => !isWeaponId(u.id))).toBe(true);
+  });
+});
+
+describe('weapon evolutions', () => {
+  beforeEach(() => system.reset());
+
+  const pick = (...ids: Parameters<typeof system.selectUpgrade>[0][]) => ids.forEach((id) => system.selectUpgrade(id));
+  const offered = () => system.getRandomUpgrades(3).map(({ id }) => id);
+
+  it('gives every weapon exactly one evolution with an existing upgrade', () => {
+    expect(EVOLUTION_IDS.map((id) => EVOLUTIONS[id].weapon).sort()).toEqual([...WEAPON_IDS].sort());
+    for (const id of EVOLUTION_IDS) expect(UPGRADE_VALUES).toHaveProperty(EVOLUTIONS[id].needs);
+  });
+
+  it('needs both the highest weapon level and the matching upgrade', () => {
+    pick('black_hole', 'black_hole', 'damage_boost');
+    expect(system.canEvolve('supernova')).toBe(false);
+    pick('black_hole');
+    expect(system.canEvolve('supernova')).toBe(true);
+    system.reset();
+    pick('black_hole', 'black_hole', 'black_hole');
+    expect(system.canEvolve('supernova')).toBe(false);
+  });
+
+  it('is always offered while possible, and only once', () => {
+    pick('black_hole', 'black_hole', 'black_hole', 'damage_boost');
+    for (let i = 0; i < 50; i++) {
+      const cards = offered();
+      expect(cards).toContain('supernova');
+      expect(new Set(cards).size).toBe(3);
+    }
+    pick('supernova');
+    for (let i = 0; i < 50; i++) expect(offered()).not.toContain('supernova');
+  });
+
+  it('is never offered too early', () => {
+    pick('black_hole');
+    for (let i = 0; i < 50; i++) expect(offered().some((id) => isEvolutionId(id))).toBe(false);
+  });
+
+  it('tells on the cards what belongs together', () => {
+    expect(system.getEvolutionHint('black_hole')).toBe(`Level 3 evolves with\n${system.getUpgrade('damage_boost')!.name}`);
+    expect(system.getEvolutionHint('damage_boost')).toBe('');
+    pick('black_hole');
+    expect(system.getEvolutionHint('damage_boost')).toBe('Evolves Black Hole');
+    pick('damage_boost');
+    expect(system.getEvolutionHint('damage_boost')).toBe('');
+  });
+
+  it('describes the evolutions with their values', () => {
+    for (const id of EVOLUTION_IDS) expect(describeUpgrade(id, 0)).not.toMatch(/[{}]|undefined|NaN/);
+    expect(describeUpgrade('frost_cross', 0)).toBe('4 beams in a cross slow enemies by 80%, 105 damage/s');
   });
 });

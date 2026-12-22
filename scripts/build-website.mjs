@@ -80,6 +80,10 @@ const WEAPON_STATS = {
   freeze_ray: [['Slows by', range('freeze_ray', 'slow', '%', 100)], ['Damage per second', range('freeze_ray', 'damage')]],
   black_hole: [['Radius', range('black_hole', 'radius')], ['Damage per second', range('black_hole', 'damage')]],
 };
+const evolutionLine = (weapon) => {
+  const id = values.evolutionOf(weapon);
+  return `<p class="evolution" style="--c:${css(icons.UPGRADE_ICONS[id].color)}">${iconSvg(id)}<span><strong>Evolves into ${nameOf(id)}</strong> at level ${values.WEAPON_LEVELS[weapon].length} together with ${nameOf(values.EVOLUTIONS[id].needs)}. ${values.describeUpgrade(id, 0)}.</span></p>`;
+};
 const weaponTabs = values.WEAPON_IDS.map((id, i) =>
   `<button role="tab" id="tab-${id}" aria-controls="panel-${id}" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ''} style="--c:${css(icons.UPGRADE_ICONS[id].color)}">${iconSvg(id)}<span>${nameOf(id)}</span></button>`).join('\n');
 const weaponPanels = values.WEAPON_IDS.map((id, i) =>
@@ -87,9 +91,11 @@ const weaponPanels = values.WEAPON_IDS.map((id, i) =>
 <div class="frame" style="--c:${css(icons.UPGRADE_ICONS[id].color)}"><video muted loop playsinline preload="none" poster="media/${id}.jpg" width="700" height="450" aria-label="${nameOf(id)} in the game"><source src="media/${id}.mp4" type="video/mp4"></video></div>
 <p>${WEAPON_TEXT[id]}</p>
 <dl>${WEAPON_STATS[id].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+${evolutionLine(id)}
 </div>`).join('\n');
 
-const upgradeList = allUpgrades.filter(({ id }) => !values.isWeaponId(id))
+const passiveUpgrades = allUpgrades.filter(({ id }) => !values.isWeaponId(id) && !values.isEvolutionId(id));
+const upgradeList = passiveUpgrades
   .map(({ id, name }) => `<li>${iconSvg(id)}<div><h3>${name}</h3><p>${values.describeUpgrade(id, 0)}</p></div></li>`).join('\n');
 
 const percent = (value) => `${Math.round(value * 100)}%`;
@@ -99,7 +105,7 @@ const difficulties = Object.entries(difficulty.DIFFICULTY_CONFIGS).map(([id, { n
 const parts = {
   enemies, weaponTabs, weaponPanels, upgradeList, difficulties,
   player: shipSvg('player', 30, false),
-  upgradeCount: allUpgrades.filter(({ id }) => !values.isWeaponId(id)).length,
+  upgradeCount: passiveUpgrades.length,
   nightmareMinutes: difficulty.NIGHTMARE_UNLOCK_TIME / 60,
 };
 const page = readFileSync('website/index.html', 'utf8').replace(/<!--=(\w+)-->/g, (_, key) => {

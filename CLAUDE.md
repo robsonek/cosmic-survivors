@@ -273,7 +273,7 @@ GameEvents.GAME_WIN
 | HazardSystem | systems/HazardSystem.ts | 5 typów zagrożeń (po wave 10) |
 | BossSystem | systems/BossSystem.ts | Wzorce ataków bossów, fazy |
 | EliteSystem | systems/EliteSystem.ts | 5 modyfikatorów elit (5% spawn, 3x XP) |
-| WeaponEvolution | systems/WeaponEvolution.ts | 3 ewolucje broni |
+| WeaponEvolution | systems/WeaponEvolution.ts | Stary, niepodłączony kod (ewolucje są w UpgradeSystem i AutoWeapons) |
 | DifficultySystem | systems/DifficultySystem.ts | Easy/Normal/Nightmare + endless scaling |
 | DamageNumberSystem | systems/DamageNumberSystem.ts | Latające cyfry, kolory, tekst komiksowy |
 | UpgradeSystem | systems/UpgradeSystem.ts | 8 nowych pasywnych zdolności |
@@ -325,12 +325,19 @@ Laserem gracz celuje sam (`WeaponManager.ts`), pozostałe bronie strzelają auto
 | Freeze Ray | Promień spowalniający o 50-70% |
 | Black Hole | Wciąga wrogów, oprócz bossów |
 
-### Ewolucje Broni (niepodłączone)
-| Bazowa + Pasywna | Ewolucja | Efekt |
-|------------------|----------|-------|
-| Basic Laser + Damage Boost | Death Ray | Przebija wszystkich wrogów |
-| Spread Shot + Multishot | Bullet Storm | 20 pocisków |
-| Homing Missiles + Piercing | Smart Missiles | Idealne śledzenie + eksplozje |
+### Ewolucje Broni (5)
+
+Broń na poziomie 3 i pasujące ulepszenie (na dowolnym poziomie) dają przy każdym awansie pewną kartę ewolucji, dopóki gracz jej nie weźmie. Wartości, warunki i opisy są w tabeli `EVOLUTIONS` w `src/systems/upgradeValues.ts`, a losowanie i podpowiedzi na kartach w `UpgradeSystem.ts`. Laser nie ma poziomów, więc nie ma też ewolucji.
+
+| Broń + ulepszenie | Ewolucja | Efekt |
+|-------------------|----------|-------|
+| Lightning Chain + `critical_hit` | Thunderstorm | 3 błyskawice naraz, każda w innych wrogów |
+| Orbital Blades + `fire_rate` | Blade Storm | Drugi pierścień 6 ostrzy w przeciwną stronę |
+| Missile Swarm + `extra_projectile` | Warhead Swarm | 9 rakiet wybuchających przy trafieniu |
+| Freeze Ray + `area_master` | Frost Cross | 4 promienie na krzyż |
+| Black Hole + `damage_boost` | Supernova | Czarna dziura kończy się eksplozją |
+
+`src/systems/WeaponEvolution.ts` to stary, niepodłączony kod.
 
 ---
 
@@ -386,7 +393,7 @@ Drop rate: 5% z wrogów
 
 ---
 
-## Ulepszenia (21 + 5 broni)
+## Ulepszenia (21 + 5 broni + 5 ewolucji)
 
 Wartości wszystkich ulepszeń są w jednej tabeli `src/systems/upgradeValues.ts` (po jednej wartości na poziom, zwykle 3 poziomy). Z niej korzystają statystyki (`PlayerStats.ts`) i opisy na kartach. Koszt poziomów (krzywa XP) jest w `UpgradeSystem.getXpRequiredForLevel`: wybór co 15-35 s na początku, ok. co 80 s po 20 minutach.
 

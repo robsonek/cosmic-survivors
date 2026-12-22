@@ -3,7 +3,7 @@
  * Manages player progression, leveling, and upgrades
  */
 
-import { MOMENTUM_KILLS_TO_MAX, WEAPON_IDS, describeUpgrade, isWeaponId, maxUpgradeLevel, upgradeValue, type UpgradeId } from './upgradeValues';
+import { EVOLUTIONS, EVOLUTION_IDS, MOMENTUM_KILLS_TO_MAX, WEAPON_IDS, describeUpgrade, evolutionOf, isEvolutionId, isWeaponId, maxUpgradeLevel, upgradeValue, type EvolutionId, type UpgradeId } from './upgradeValues';
 
 // ============================================================================
 // Types & Interfaces
@@ -61,6 +61,9 @@ const RARITY_WEIGHTS: Record<UpgradeRarity, number> = {
     [UpgradeRarity.EPIC]: 8,
     [UpgradeRarity.LEGENDARY]: 2
 };
+
+/** How much more often a card appears when it brings an evolution closer */
+const STARTED_EVOLUTION_WEIGHT = 2.5;
 
 /**
  * Level up event data
@@ -173,6 +176,11 @@ export class UpgradeSystem {
             { id: 'missile_swarm', name: 'Missile Swarm', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
             { id: 'freeze_ray', name: 'Freeze Ray', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
             { id: 'black_hole', name: 'Black Hole', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.RARE },
+            { id: 'thunderstorm', name: 'Thunderstorm', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.LEGENDARY },
+            { id: 'blade_storm', name: 'Blade Storm', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.LEGENDARY },
+            { id: 'warhead_swarm', name: 'Warhead Swarm', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.LEGENDARY },
+            { id: 'frost_cross', name: 'Frost Cross', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.LEGENDARY },
+            { id: 'supernova', name: 'Supernova', category: UpgradeCategory.WEAPON, rarity: UpgradeRarity.LEGENDARY },
         ];
 
         // Register all upgrades
@@ -308,12 +316,49 @@ export class UpgradeSystem {
      * Get upgrades that can still be leveled up
      */
     public getAvailableUpgrades(): IUpgrade[] {
-        return this.getAllUpgrades().filter(u => u.currentLevel < u.maxLevel);
+        return this.getAllUpgrades().filter(u => u.currentLevel < u.maxLevel && (!isEvolutionId(u.id) || this.canEvolve(u.id)));
+    }
+
+    /**
+     * True when the weapon is at its highest level and the matching upgrade is owned
+     */
+    public canEvolve(id: EvolutionId): boolean {
+        const { weapon, needs } = EVOLUTIONS[id];
+        return !this.hasUpgrade(id) && this.hasUpgrade(needs) && this.getUpgradeLevel(weapon) >= maxUpgradeLevel(weapon);
+    }
+
+    /**
+     * Text on a card that tells which upgrades belong together, if any
+     */
+    public getEvolutionHint(id: UpgradeId): string {
+        if (isEvolutionId(id)) return '';
+        if (isWeaponId(id)) {
+            const { needs } = EVOLUTIONS[evolutionOf(id)];
+            return `Level ${maxUpgradeLevel(id)} evolves with\n${this.getUpgrade(needs)!.name}`;
+        }
+        const weapon = this.partnerWeapon(id);
+        return weapon && !this.hasUpgrade(id) ? `Evolves ${this.getUpgrade(weapon)!.name}` : '';
+    }
+
+    /** The owned, not yet evolved weapon that needs this upgrade. */
+    private partnerWeapon(id: UpgradeId): UpgradeId | null {
+        const evolution = EVOLUTION_IDS.find(e => EVOLUTIONS[e].needs === id);
+        if (!evolution || this.hasUpgrade(evolution)) return null;
+        const { weapon } = EVOLUTIONS[evolution];
+        return this.hasUpgrade(weapon) ? weapon : null;
+    }
+
+    /** Cards that lead to an evolution the player has started come up more often. */
+    private cardWeight(upgrade: IUpgrade): number {
+        const isStarted = isWeaponId(upgrade.id)
+            ? upgrade.currentLevel > 0
+            : upgrade.currentLevel === 0 && this.partnerWeapon(upgrade.id) !== null;
+        return RARITY_WEIGHTS[upgrade.rarity] * (isStarted ? STARTED_EVOLUTION_WEIGHT : 1);
     }
 
     /**
      * Get random upgrades for selection
-     * Weighted by rarity; until the player has a second weapon only weapons are offered
+     * Weighted by rarity; a possible evolution is always offered. Until the player has a second weapon only weapons are offered
      */
     public getRandomUpgrades(count: number): IUpgrade[] {
         const hasWeapon = WEAPON_IDS.some(id => this.hasUpgrade(id));
@@ -327,19 +372,19 @@ export class UpgradeSystem {
             return [...available];
         }
 
-        // Calculate total weight
-        const weightedUpgrades = available.map(upgrade => ({
+        const evolutions = available.filter(u => isEvolutionId(u.id)).slice(0, count);
+        const weightedUpgrades = available.filter(u => !isEvolutionId(u.id)).map(upgrade => ({
             upgrade,
-            weight: RARITY_WEIGHTS[upgrade.rarity]
+            weight: this.cardWeight(upgrade)
         }));
 
         const totalWeight = weightedUpgrades.reduce((sum, wu) => sum + wu.weight, 0);
 
         // Select upgrades using weighted random
-        const selected: IUpgrade[] = [];
+        const selected: IUpgrade[] = [...evolutions];
         const usedIndices = new Set<number>();
 
-        while (selected.length < count && usedIndices.size < available.length) {
+        while (selected.length < count && usedIndices.size < weightedUpgrades.length) {
             let random = Math.random() * totalWeight;
 
             for (let i = 0; i < weightedUpgrades.length; i++) {
@@ -355,7 +400,7 @@ export class UpgradeSystem {
             }
 
             // Fallback: pick first available if random selection fails
-            if (selected.length < usedIndices.size) {
+            if (selected.length < evolutions.length + usedIndices.size) {
                 for (let i = 0; i < weightedUpgrades.length; i++) {
                     if (!usedIndices.has(i)) {
                         selected.push(weightedUpgrades[i].upgrade);

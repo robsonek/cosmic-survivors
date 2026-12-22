@@ -36,6 +36,10 @@ export interface IUpgrade {
   level: number;
   maxLevel: number;
   rarity?: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+  /** Shown in place of the rarity */
+  badge?: string;
+  /** Extra line at the bottom of the card */
+  hint?: string;
 }
 
 // ============================================
@@ -46,7 +50,8 @@ const TEXT_COLOR = '#ffffff';
 const MUTED_TEXT_COLOR = '#aab4d8';
 const TITLE_COLOR = '#00f0ff';
 const CARD_CUT = 26;
-const ICON_Y = -78;
+const HINT_COLOR = '#ffe14d';
+const ICON_Y = -96;
 
 const RarityColors: Record<string, number> = {
   common: 0x8fa8ff,
@@ -113,7 +118,7 @@ export class UpgradeSelectionUI implements IUIComponent {
 
     this.config = {
       cardWidth: 260,
-      cardHeight: 360,
+      cardHeight: 400,
       cardGap: 30,
       animationDuration: 300,
       ...config,
@@ -438,16 +443,17 @@ export class UpgradeSelectionUI implements IUIComponent {
       return label;
     };
 
-    addText(width / 2 - 16, -height / 2 + 14, (upgrade.rarity || 'common').toUpperCase(), 12, toCss(color), true).setOrigin(1, 0);
+    addText(width / 2 - 16, -height / 2 + 14, (upgrade.badge ?? upgrade.rarity ?? 'common').toUpperCase(), 12, toCss(color), true).setOrigin(1, 0);
 
     const iconFrame = this.scene.add.graphics();
     drawNeonHexagon(iconFrame, 0, ICON_Y, 56, color);
     container.add(iconFrame);
     container.add(this.scene.add.image(0, ICON_Y, upgrade.icon).setDisplaySize(84, 84));
 
-    addText(0, 14, upgrade.name, 20, TEXT_COLOR, true).setOrigin(0.5);
-    container.add(this.createLevelIndicator(upgrade.level, upgrade.maxLevel, color).setPosition(0, 44));
-    addText(0, 66, upgrade.description, 15, MUTED_TEXT_COLOR).setOrigin(0.5, 0);
+    addText(0, -4, upgrade.name, 20, TEXT_COLOR, true).setOrigin(0.5);
+    container.add(this.createLevelIndicator(upgrade.level, upgrade.maxLevel, color).setPosition(0, 26));
+    addText(0, 48, upgrade.description, 15, MUTED_TEXT_COLOR).setOrigin(0.5, 0);
+    if (upgrade.hint) addText(0, height / 2 - 48, upgrade.hint, 13, HINT_COLOR).setOrigin(0.5, 1);
     if (!isMobile()) addText(0, height / 2 - 26, `${index + 1}`, 20, toCss(color), true).setOrigin(0.5);
   }
 
