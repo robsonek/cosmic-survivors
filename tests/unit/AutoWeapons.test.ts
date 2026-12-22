@@ -91,6 +91,18 @@ describe('freeze ray', () => {
   });
 });
 
+describe('freeze ray without targets', () => {
+  it('goes out soon after the last enemy is gone', () => {
+    const enemies = [enemyAt(200, 0)];
+    const { weapons, run } = setup('freeze_ray', enemies);
+    run(0.2);
+    expect(weapons.beam).not.toBeNull();
+    enemies.pop();
+    run(0.25);
+    expect(weapons.beam).toBeNull();
+  });
+});
+
 describe('black hole', () => {
   it('opens in the crowd and pulls everyone but the boss', () => {
     const lonely = enemyAt(-300, 0);

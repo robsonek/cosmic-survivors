@@ -2,6 +2,7 @@
 
 import type * as Phaser from 'phaser';
 import {
+  BEAM_FADE,
   BEAM_LENGTH,
   LIGHTNING_VISIBLE,
   WEAPON_COLORS,
@@ -11,6 +12,9 @@ import {
 
 const ADDITIVE_BLEND = 1; // Phaser.BlendModes.ADD
 const BLADE_LENGTH = 20;
+/** Distance from the center of the ship to its nose. */
+const BEAM_START = 34;
+const BEAM_SEGMENTS = 60;
 
 interface Point {
   x: number;
@@ -58,13 +62,46 @@ export class WeaponVisuals {
   private drawBeam(player: Point, beam: { angle: number; timeLeft: number }): void {
     const cos = Math.cos(beam.angle);
     const sin = Math.sin(beam.angle);
-    const alpha = Math.min(1, beam.timeLeft / 0.2) * (0.85 + Math.sin(this.time * 40) * 0.15);
-    for (const [width, color, strength] of [[34, WEAPON_COLORS.freeze, 0.12], [18, WEAPON_COLORS.freeze, 0.3], [5, 0xffffff, 0.8]]) {
-      this.layer.lineStyle(width, color, strength * alpha).lineBetween(
-        player.x + cos * 30, player.y + sin * 30,
-        player.x + cos * BEAM_LENGTH, player.y + sin * BEAM_LENGTH
-      );
+    const at = (along: number, across = 0): Point => ({
+      x: player.x + cos * along - sin * across,
+      y: player.y + sin * along + cos * across,
+    });
+    const alpha = Math.min(1, beam.timeLeft / BEAM_FADE);
+    const step = (BEAM_LENGTH - BEAM_START) / BEAM_SEGMENTS;
+
+    // Short pieces, so the beam can shimmer along its length and fade out at the end
+    for (let i = 0; i < BEAM_SEGMENTS; i++) {
+      const from = BEAM_START + i * step;
+      const fade = alpha * Math.min(1, (BEAM_SEGMENTS - i) / (BEAM_SEGMENTS * 0.35));
+      const pulse = 1 + Math.sin(from * 0.04 - this.time * 28) * 0.22;
+      const [a, b] = [at(from), at(from + step)];
+      // Only the core pulses; steps in the wide glow would look jagged
+      for (const [width, color, strength] of [[42, 0x3aa8ff, 0.04], [32, 0x3aa8ff, 0.06], [23, 0x3aa8ff, 0.1], [15, 0x3aa8ff, 0.2], [8 * pulse, WEAPON_COLORS.freeze, 0.5], [3.5 * pulse, 0xffffff, 0.95]]) {
+        this.layer.lineStyle(width, color, strength * fade).lineBetween(a.x, a.y, b.x, b.y);
+      }
+      // Two strands of energy wound around the core
+      for (const side of [1, -1]) {
+        const wave = (along: number): number => Math.sin(along * 0.045 - this.time * 16) * 13 * side;
+        const [c, d] = [at(from, wave(from)), at(from + step, wave(from + step))];
+        this.layer.lineStyle(2, WEAPON_COLORS.freeze, 0.75 * fade).lineBetween(c.x, c.y, d.x, d.y);
+      }
     }
+
+    // Ice crystals carried by the beam
+    for (let i = 0; i < 9; i++) {
+      const progress = (this.time * 1.4 + i / 9) % 1;
+      const { x, y } = at(BEAM_START + progress * (BEAM_LENGTH - BEAM_START), Math.sin(i * 2.4) * 20);
+      const size = (1 - progress) * 6 + 1;
+      this.layer.lineStyle(1.5, 0xffffff, (1 - progress) * 0.9 * alpha)
+        .lineBetween(x - size, y, x + size, y)
+        .lineBetween(x, y - size, x, y + size);
+    }
+
+    const muzzle = at(BEAM_START);
+    const flare = 1 + Math.sin(this.time * 45) * 0.15;
+    this.layer.fillStyle(WEAPON_COLORS.freeze, 0.2 * alpha).fillCircle(muzzle.x, muzzle.y, 22 * flare);
+    this.layer.fillStyle(WEAPON_COLORS.freeze, 0.5 * alpha).fillCircle(muzzle.x, muzzle.y, 13 * flare);
+    this.layer.fillStyle(0xffffff, 0.9 * alpha).fillCircle(muzzle.x, muzzle.y, 6 * flare);
   }
 
   private drawHole(hole: { x: number; y: number; radius: number; timeLeft: number }): void {

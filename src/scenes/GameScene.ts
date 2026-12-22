@@ -68,6 +68,9 @@ const BOSS_DISPLAY_SCALE = 0.6;
 const EXTRA_PROJECTILE_SPREAD = 6;
 const PLAYER_SCALE = 0.8;
 const MISSILE_SPEED = 480;
+const LASER_COLOR = 0x00d9ff;
+/** From the center of the ship to its nose. */
+const MUZZLE_DISTANCE = 34;
 /** Radians per second. */
 const HOMING_TURN_RATE = 6;
 /** Smaller ships would be hard to see as outlines. */
@@ -222,6 +225,7 @@ export class GameScene extends Phaser.Scene {
   private toasts!: Toasts;
   private lastPlayerPos = { x: 0, y: 0 };
   private deathEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private sparkEmitter!: Phaser.GameObjects.Particles.ParticleEmitter;
   private background!: NeonBackground;
   private difficultyText!: Phaser.GameObjects.Text;
   private gameModeText!: Phaser.GameObjects.Text;
@@ -365,6 +369,15 @@ export class GameScene extends Phaser.Scene {
     ]);
 
     // Shared by all deaths, so killing a crowd does not create an emitter per enemy
+    // Sparks where a shot lands
+    this.sparkEmitter = this.add.particles(0, 0, 'star', {
+      speed: { min: 80, max: 240 },
+      scale: { start: 0.28, end: 0 },
+      alpha: { start: 1, end: 0 },
+      lifespan: { min: 120, max: 260 },
+      blendMode: Phaser.BlendModes.ADD,
+      emitting: false,
+    }).setDepth(8);
     this.deathEmitter = this.add.particles(0, 0, 'fire', {
       speed: { min: 110, max: 260 },
       scale: { start: 0.32, end: 0 },
@@ -1639,7 +1652,17 @@ export class GameScene extends Phaser.Scene {
       this.firePlayerProjectile(def.projectileTexture, projAngle, weapon.computedProjectileSpeed * 1.5, damage, def.homing);
     }
 
+    this.showMuzzleFlash(angle);
     this.sound.play('sfx_laser', { volume: 0.2 });
+  }
+
+  private showMuzzleFlash(angle: number): void {
+    const flash = this.add.image(
+      this.player.x + Math.cos(angle) * MUZZLE_DISTANCE,
+      this.player.y + Math.sin(angle) * MUZZLE_DISTANCE,
+      'fire'
+    ).setTint(LASER_COLOR).setBlendMode(Phaser.BlendModes.ADD).setDepth(11).setScale(0.75);
+    this.tweens.add({ targets: flash, scale: 0.2, alpha: 0, duration: 80, onComplete: () => flash.destroy() });
   }
 
   private firePlayerProjectile(texture: string, angle: number, speed: number, damage: number, homing: boolean): void {
@@ -1944,6 +1967,8 @@ export class GameScene extends Phaser.Scene {
         const blocked = enemy.behavior === 'shield' && hitsShield(enemy.facing, proj.vx, proj.vy);
         const damage = proj.damage * (blocked ? SHIELD_DAMAGE_FACTOR : 1);
         this.sound.play('sfx_hit', { volume: 0.15 });
+        this.sparkEmitter.particleTint = proj.isCritical ? 0xffb300 : proj.homing ? 0xff5bd0 : LASER_COLOR;
+        this.sparkEmitter.explode(proj.isCritical ? 9 : 5, proj.x, proj.y);
 
         if (enemy.hp - damage <= -enemy.maxHp * 0.5) {
           this.damageNumbers.showOverkill(enemy.x, enemy.y, damage, enemy.uid);

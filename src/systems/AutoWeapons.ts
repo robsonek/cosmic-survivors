@@ -53,6 +53,8 @@ const BLADE_HIT_INTERVAL = 0.4;
 export const BEAM_LENGTH = 520;
 const BEAM_HALF_WIDTH = 16;
 const BEAM_TURN_RATE = 2.5;
+/** The last seconds of the beam, when it fades out. */
+export const BEAM_FADE = 0.2;
 const FREEZE_SECONDS = 1.5;
 const HOLE_RANGE = 500;
 const HOLE_PULL = 150;
@@ -188,6 +190,9 @@ export class AutoWeapons<T extends WeaponTarget> {
       const wanted = Math.atan2(target.y - ctx.player.y, target.x - ctx.player.x);
       const diff = Math.atan2(Math.sin(wanted - beam.angle), Math.cos(wanted - beam.angle));
       beam.angle += Math.max(-BEAM_TURN_RATE * dt, Math.min(BEAM_TURN_RATE * dt, diff));
+    } else {
+      // Nothing left to hit: fade out instead of shining into empty space
+      beam.timeLeft = Math.min(beam.timeLeft, BEAM_FADE);
     }
     beam.tick -= dt;
     if (beam.tick <= 0) {
