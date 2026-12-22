@@ -37,7 +37,8 @@ import {
   resetHazardSystem,
 } from '../systems/HazardSystem';
 import { difficultySystem, DifficultyMode } from '../systems/DifficultySystem';
-import { getGameMode } from '../shared/utils/urlParams';
+import { getBotOptions, getGameMode } from '../shared/utils/urlParams';
+import { decideBotMove, type BotDecision } from '../systems/BotPlayer';
 import { isMobile, MobileInputAdapter } from '../mobile';
 import { BASE_PLAYER_STATS, computePlayerStats } from '../systems/PlayerStats';
 import {
@@ -58,6 +59,8 @@ const BOSS_DISPLAY_SCALE = 0.6;
 /** Fan angle between extra projectiles of weapons without their own spread. */
 const EXTRA_PROJECTILE_SPREAD = 6;
 const SHIELD_DURATION = 3;
+/** Long enough to see which upgrade the bot takes. */
+const BOT_PICK_DELAY_MS = 900;
 /** Ignore clicks right after death so the summary is not skipped by accident. */
 const RESTART_DELAY_MS = 600;
 
@@ -116,6 +119,9 @@ export class GameScene extends Phaser.Scene {
   private gameTime = 0;
   private isSelectingUpgrade = false;
   private isUserPaused = false;
+  private bot = getBotOptions();
+  /** Decision for the current step, null when a human plays. */
+  private botMove: BotDecision | null = null;
   private isPortraitBlocked = false;
   private pendingLevelUps = 0;
   private pauseOverlay: Phaser.GameObjects.Container | null = null;
@@ -275,6 +281,11 @@ export class GameScene extends Phaser.Scene {
     // Get game mode from URL parameters
     this.gameMode = getGameMode();
     console.log(`Game mode: ${this.gameMode}`);
+
+    // The bot can play faster than real time; timers and tweens have to keep up
+    this.time.timeScale = this.bot.speed;
+    this.tweens.timeScale = this.bot.speed;
+    this.botMove = null;
 
     // Reset systems
     this.upgradeSystem.reset();
@@ -729,11 +740,13 @@ export class GameScene extends Phaser.Scene {
   private updateCrosshair(): void {
     if (this.isMobileDevice) return;
     const pointer = this.input.activePointer;
-    this.crosshair.setPosition(pointer.x, pointer.y);
+    const aim = this.bot.enabled ? this.botMove?.target ?? this.player : pointer;
+    const isFiring = this.bot.enabled ? !!this.botMove?.target : pointer.isDown;
+    this.crosshair.setPosition(aim.x, aim.y);
 
     // Change color when firing (LPM held)
     this.crosshair.clear();
-    if (pointer.isDown) {
+    if (isFiring) {
       // Red/orange when firing
       this.crosshair.lineStyle(2, 0xff6600, 1);
       this.crosshair.strokeCircle(0, 0, 10);
@@ -758,7 +771,9 @@ export class GameScene extends Phaser.Scene {
   private updatePlayerRotation(): void {
     let targetAngle: number;
 
-    if (this.isMobileDevice && this.mobileInput) {
+    if (this.botMove) {
+      targetAngle = this.getBotAimAngle();
+    } else if (this.isMobileDevice && this.mobileInput) {
       // Mobile: rotate towards auto-aim target
       targetAngle = this.mobileInput.aimAngle;
     } else {
@@ -892,6 +907,9 @@ export class GameScene extends Phaser.Scene {
     } else if (this.gameMode === 'multiplayer') {
       this.gameModeText.setText('MULTIPLAYER - Coming Soon');
     }
+    if (this.bot.enabled) {
+      this.gameModeText.setText(this.bot.speed > 1 ? `BOT x${this.bot.speed}` : 'BOT');
+    }
   }
 
   private showUpgradeSelection(): void {
@@ -923,6 +941,12 @@ export class GameScene extends Phaser.Scene {
       this.clearAbilityKeys();
       if (this.pendingLevelUps > 0) this.showUpgradeSelection();
     });
+
+    if (this.bot.enabled) {
+      this.time.delayedCall(BOT_PICK_DELAY_MS, () => {
+        this.upgradeUI.selectCard(Phaser.Math.Between(0, upgrades.length - 1));
+      });
+    }
   }
 
   private applyUpgrades(): void {
@@ -944,7 +968,36 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
-    if (this.isPaused) return;
+    // Several normal steps instead of one long one, so fast shots cannot skip enemies
+    for (let i = 0; i < this.bot.speed && !this.isPaused; i++) {
+      this.step(delta);
+    }
+  }
+
+  private updateBot(): void {
+    if (!this.bot.enabled) return;
+
+    this.botMove = decideBotMove({
+      player: this.player,
+      hpRatio: this.stats.hp / this.stats.maxHp,
+      enemies: this.enemies,
+      enemyProjectiles: this.projectiles.filter((proj) => proj.isEnemy),
+      bounds: { width: this.cameras.main.width, height: this.cameras.main.height },
+    });
+    if (this.botMove.shield) this.useShield();
+    if (this.botMove.ultimate) this.useUltimate();
+    if (this.botMove.bomb) this.useBomb();
+    if (this.botMove.dash) this.useDash();
+  }
+
+  private getBotAimAngle(): number {
+    const target = this.botMove?.target;
+    return target
+      ? Phaser.Math.Angle.Between(this.player.x, this.player.y, target.x, target.y)
+      : this.player.rotation - Math.PI / 2;
+  }
+
+  private step(delta: number): void {
 
     const dt = delta / 1000;
     this.gameTime += dt;
@@ -992,6 +1045,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.background.tilePositionY -= 30 * dt;
+    this.updateBot();
     this.handleInput(dt);
     this.handleAbilityInput();
     this.updateAbilities(dt);
@@ -1052,6 +1106,9 @@ export class GameScene extends Phaser.Scene {
   private handleAbilityInput(): void {
     if (this.isGameOver) return;
 
+    // The bot decides about abilities in updateBot
+    if (this.bot.enabled) return;
+
     // On mobile, abilities are triggered via touch button callbacks
     if (this.isMobileDevice) return;
 
@@ -1082,7 +1139,9 @@ export class GameScene extends Phaser.Scene {
 
     // Calculate dash target: joystick direction on mobile, mouse cursor on desktop
     let angle: number;
-    if (this.isMobileDevice && this.mobileInput) {
+    if (this.botMove) {
+      angle = Math.atan2(this.botMove.moveY, this.botMove.moveX);
+    } else if (this.isMobileDevice && this.mobileInput) {
       if (this.mobileInput.joystickActive) {
         angle = this.mobileInput.joystickDirection;
       } else {
@@ -1441,7 +1500,10 @@ export class GameScene extends Phaser.Scene {
 
     let vx = 0, vy = 0;
 
-    if (this.isMobileDevice && this.mobileInput) {
+    if (this.botMove) {
+      vx = this.botMove.moveX;
+      vy = this.botMove.moveY;
+    } else if (this.isMobileDevice && this.mobileInput) {
       // Mobile: read from virtual joystick
       vx = this.mobileInput.moveX;
       vy = this.mobileInput.moveY;
@@ -1488,7 +1550,10 @@ export class GameScene extends Phaser.Scene {
     let shouldFire: boolean;
     let angle: number;
 
-    if (this.isMobileDevice && this.mobileInput) {
+    if (this.botMove) {
+      shouldFire = this.botMove.target !== null;
+      angle = this.getBotAimAngle();
+    } else if (this.isMobileDevice && this.mobileInput) {
       // Mobile: auto-fire when target exists or player is moving
       shouldFire = this.mobileInput.shouldFire;
       angle = this.mobileInput.aimAngle;
@@ -2680,8 +2745,8 @@ export class GameScene extends Phaser.Scene {
     this.createDeathEffect(this.player.x, this.player.y);
     this.player.setVisible(false);
 
-    // Submit score to difficulty system for high score tracking
-    difficultySystem.submitScore({
+    // Submit score to difficulty system for high score tracking; the bot does not compete
+    if (!this.bot.enabled) difficultySystem.submitScore({
       score: this.score,
       timeSurvived: this.gameTime,
       waveReached: waveManager.getCurrentWave().waveNumber,

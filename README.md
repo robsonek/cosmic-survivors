@@ -74,6 +74,10 @@ http://localhost:3000/?mode=practice
 http://localhost:3000/?difficulty=easy
 http://localhost:3000/?difficulty=normal
 http://localhost:3000/?difficulty=nightmare
+
+# Bot - the computer plays, optionally 1-10x faster
+http://localhost:3000/?bot=1
+http://localhost:3000/?bot=1&speed=4
 ```
 
 ## Project Structure
