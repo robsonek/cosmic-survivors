@@ -43,6 +43,8 @@ Battle endless waves of cosmic enemies, build devastating weapon combinations, u
 
 ## Quick Start
 
+Requires Node.js 22.13+, 24 or 26+.
+
 ```bash
 # Install dependencies
 npm install

@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Bullet Heaven/Roguelite multiplayer game",
   "type": "module",
+  "engines": {
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "dev:website": "cd website && python3 -m http.server 8080",
