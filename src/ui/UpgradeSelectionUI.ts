@@ -172,6 +172,11 @@ export class UpgradeSelectionUI implements IUIComponent {
     this.layoutCards();
   }
 
+  /** Select a card from code, as if the player clicked it. */
+  selectCard(index: number): void {
+    if (this._visible && this._interactive) this.onCardSelect(index);
+  }
+
   private layoutCards(): void {
     const { screenWidth, screenHeight, cardWidth, cardHeight, cardGap } = this.config;
     const compact = screenHeight < 560;

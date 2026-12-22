@@ -1,0 +1,95 @@
+/**
+ * Computer player used with `?bot=1`: keeps away from danger and shoots the closest enemy.
+ */
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+export interface BotView {
+  player: Point;
+  hpRatio: number;
+  enemies: readonly Point[];
+  enemyProjectiles: readonly Point[];
+  pickups: readonly Point[];
+  bounds: { width: number; height: number };
+}
+
+export interface BotDecision {
+  /** Movement direction, a unit vector or zero. */
+  moveX: number;
+  moveY: number;
+  target: Point | null;
+  dash: boolean;
+  ultimate: boolean;
+  bomb: boolean;
+  shield: boolean;
+}
+
+const DANGER_RADIUS = 260;
+const CENTER_PULL_X = 1 / 60000;
+const CENTER_PULL_Y = 1 / 40000;
+/** Below this the forces roughly cancel out and moving would only cause jitter. */
+const MIN_FORCE = 0.0008;
+/** Pull towards the closest pickup; a threat within about 150 px outweighs it. */
+const PICKUP_PULL = 0.0065;
+
+export function decideBotMove(view: BotView): BotDecision {
+  const { player, bounds } = view;
+  let forceX = (bounds.width / 2 - player.x) * CENTER_PULL_X;
+  let forceY = (bounds.height / 2 - player.y) * CENTER_PULL_Y;
+  let target: Point | null = null;
+  let closest = Infinity;
+  let inUltimateRange = 0;
+  let nearbyShots = 0;
+
+  const flee = (from: Point, dist: number): void => {
+    if (dist >= DANGER_RADIUS) return;
+    const safeDist = Math.max(dist, 1);
+    forceX += (player.x - from.x) / (safeDist * safeDist);
+    forceY += (player.y - from.y) / (safeDist * safeDist);
+  };
+
+  for (const enemy of view.enemies) {
+    const dist = Math.hypot(enemy.x - player.x, enemy.y - player.y);
+    flee(enemy, dist);
+    if (dist < 300) inUltimateRange++;
+    const visible = enemy.x > 0 && enemy.x < bounds.width && enemy.y > 0 && enemy.y < bounds.height;
+    if (visible && dist < closest) {
+      closest = dist;
+      target = enemy;
+    }
+  }
+  for (const shot of view.enemyProjectiles) {
+    const dist = Math.hypot(shot.x - player.x, shot.y - player.y);
+    flee(shot, dist);
+    if (dist < 200) nearbyShots++;
+  }
+
+  let pickup: Point | null = null;
+  let pickupDist = Infinity;
+  for (const item of view.pickups) {
+    const dist = Math.hypot(item.x - player.x, item.y - player.y);
+    if (dist < pickupDist) {
+      pickupDist = dist;
+      pickup = item;
+    }
+  }
+  if (pickup && pickupDist > 1) {
+    forceX += ((pickup.x - player.x) / pickupDist) * PICKUP_PULL;
+    forceY += ((pickup.y - player.y) / pickupDist) * PICKUP_PULL;
+  }
+
+  const force = Math.hypot(forceX, forceY);
+  const moving = force > MIN_FORCE;
+  return {
+    moveX: moving ? forceX / force : 0,
+    moveY: moving ? forceY / force : 0,
+    target,
+    dash: moving && closest < 80,
+    ultimate: inUltimateRange >= 4,
+    bomb: nearbyShots >= 3 || view.enemies.length >= 12,
+    shield: view.hpRatio < 0.5 && closest < 150,
+  };
+}
