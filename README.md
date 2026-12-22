@@ -1,10 +1,8 @@
 # Cosmic Survivors
 
-**Survive. Evolve. Dominate.**
+A neon space survival game for the browser, built with Phaser 4. Fly, aim, choose upgrades and see how long you last. Free and single player, on a computer or a phone.
 
-Bullet Heaven / Roguelite multiplayer game built with Phaser 4, bitECS and Nakama.
-
-Battle endless waves of cosmic enemies, build devastating weapon combinations, unlock power thresholds and become the ultimate survivor.
+Play it at https://cosmic-survivors.vercel.app
 
 ![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue.svg)
@@ -14,21 +12,19 @@ Battle endless waves of cosmic enemies, build devastating weapon combinations, u
 
 ## Features
 
-- **Bullet Heaven gameplay** - auto-firing weapons, hordes of enemies, satisfying power scaling
-- **11 weapons** - Basic Laser, Spread Shot, Homing Missiles, Orbital Shield, Lightning, Flamethrower, Lightning Chain, Orbital Blades, Missile Swarm, Freeze Ray, Black Hole
-- **12 enemy types** - Drone, Charger, Tank, Shooter, Swarm, Splitter, Teleporter, Shielder, Exploder, Healer + 2 bosses (Mothership, Destroyer)
-- **Time progression system** - 7 power thresholds with logarithmic scaling (Warming Up → Ascended)
-- **Weapon evolution** - upgrade weapons into powerful evolved forms
-- **Combo & kill streak systems** - chain kills for multipliers and rewards
-- **3 difficulty modes** - Easy, Normal, Nightmare
-- **Practice mode** - test weapons and builds without pressure
-- **Environmental hazards** - asteroid fields, ion storms, ice patches, fire zones, gravity wells
-- **Elite enemies** - 5% spawn chance with special modifiers and 3x XP
-- **Power-ups** - 6 types with 10-second duration
-- **Treasure chests** - Bronze, Silver, Gold with scaling rewards
-- **Meta progression** - 26 talents across 4 branches, 30 achievements, persistent save
-- **Multiplayer ready** - Nakama backend with client-side prediction and server reconciliation
-- **Full website** - 10-page promotional site with game guide, bestiary and changelog
+- **6 weapons** - a laser you aim yourself, plus Lightning Chain, Orbital Blades, Missile Swarm, Freeze Ray and Black Hole that fire on their own
+- **21 upgrades** - pick one of three cards on every level
+- **10 enemy types** - Swarm, Exploder, Charger, Drone, Shooter, Teleporter, Healer, Shielder, Splitter, Tank
+- **2 bosses** - Mothership and Destroyer, one every 7 waves, with announced attacks and an enraged phase
+- **4 abilities** - dash, ultimate, bomb and shield
+- **6 power-ups** - each works for 10 seconds
+- **Combos and kill streaks** - XP multiplier and rewards for chained kills
+- **5 hazards from wave 10** - meteors, electric zones, poison clouds, ice and lava
+- **3 difficulty levels** - Easy, Normal and Nightmare, which opens after 15 minutes on Normal
+- **Practice mode and a bot** - see the URL parameters below
+- **Phone controls** - joystick, ability buttons and automatic aiming
+
+The repository also holds older code that the game does not use yet, among others multiplayer (Nakama), talents, achievements, elite enemies, treasure chests and weapon evolutions.
 
 ## Tech Stack
 
@@ -38,7 +34,6 @@ Battle endless waves of cosmic enemies, build devastating weapon combinations, u
 | ECS | [bitECS](https://github.com/NateTheGreatt/bitECS) |
 | Language | TypeScript (strict mode) |
 | Build | Vite 8 |
-| Backend | [Nakama](https://heroiclabs.com/nakama/) |
 | Deploy | Vercel |
 
 ## Quick Start
@@ -100,15 +95,8 @@ src/
 ├── systems/        # Combo, kill streaks, hazards, power-ups, etc.
 ├── scenes/         # GameScene (main gameplay)
 └── shared/         # Interfaces, types, constants, utils
-website/            # Promotional website (10 HTML pages)
+website/            # Website; ships, icons and numbers are filled in from the game code by scripts/build-website.mjs
 ```
-
-## Stats
-
-- 170 TypeScript files
-- ~64,000 lines of code
-- 37+ game systems
-- 0 compilation errors
 
 ## Controls
 

@@ -1,295 +1,158 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Cosmic Survivors - A Bullet Heaven roguelite game. Survive endless waves, evolve weapons, and dominate the cosmos in this action-packed multiplayer experience.">
-  <meta name="keywords" content="bullet heaven, roguelite, phaser 4, multiplayer, cosmic survivors, browser game">
-  <title>Cosmic Survivors - Survive. Evolve. Dominate.</title>
-
-  <!-- Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-
-  <!-- Styles -->
-  <link rel="stylesheet" href="css/style.css">
-
-  <!-- Favicon -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✦</text></svg>">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cosmic Survivors: a neon space survival game in your browser</title>
+<meta name="description" content="Fly, aim and upgrade your ship while waves of enemies close in. Free, single player, plays in the browser on a computer or a phone.">
+<meta name="theme-color" content="#05060f">
+<meta property="og:title" content="Cosmic Survivors">
+<meta property="og:description" content="A free neon space survival game. Plays in your browser.">
+<meta property="og:image" content="https://cosmic-survivors.vercel.app/media/hero.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-125 -115 250 230'%3E%3Cpath fill='%23062b38' stroke='%2300f0ff' stroke-width='16' stroke-linejoin='round' d='M0-100L16-45L24-10L74 27L78-20L90-20L96 44L102 78L42 58L30 82L0 62L-30 82L-42 58L-102 78L-96 44L-90-20L-78-20L-74 27L-24-10L-16-45Z'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/chakra-petch-700-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
 </head>
 <body>
-  <!-- Navigation -->
-  <nav class="navbar">
-    <div class="container">
-      <a href="index.html" class="nav-logo">
-        <span class="logo-icon">✦</span>
-        COSMIC SURVIVORS
-      </a>
-      <button class="nav-toggle" aria-label="Menu">☰</button>
-      <ul class="nav-links">
-        <li><a href="index.html" class="active">Home</a></li>
-        <li><a href="about.html">About</a></li>
-        <li><a href="weapons.html">Weapons</a></li>
-        <li><a href="enemies.html">Bestiary</a></li>
-        <li><a href="mechanics.html">Mechanics</a></li>
-        <li><a href="builds.html">Builds</a></li>
-        <li><a href="media.html">Media</a></li>
-        <li><a href="changelog.html">Changelog</a></li>
-        <li><a href="faq.html">FAQ</a></li>
-        <li><a href="play.html" class="nav-cta">Play Now</a></li>
-      </ul>
-    </div>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar">
+  <a class="brand" href="#top"><!--=player--><span>Cosmic Survivors</span></a>
+  <nav aria-label="Page sections">
+    <a href="#weapons">Weapons</a>
+    <a href="#bosses">Bosses</a>
+    <a href="#enemies">Enemies</a>
+    <a href="#upgrades">Upgrades</a>
+    <a href="#controls">Controls</a>
   </nav>
+  <a class="button small" href="/game/">Play</a>
+</header>
 
-  <!-- Hero Section -->
-  <section class="hero">
-    <div class="stars-bg"></div>
-    <div class="hero-content">
-      <h1 class="text-gradient animate-fade-in">COSMIC SURVIVORS</h1>
-      <p class="subtitle animate-fade-in">Survive. Evolve. Dominate.</p>
-      <p class="subtitle animate-fade-in">Battle endless waves of cosmic enemies in this action-packed Bullet Heaven roguelite. Build devastating weapon combinations and become the ultimate survivor.</p>
-      <div class="btn-group animate-fade-in">
-        <a href="play.html" class="btn btn-primary">Play Now</a>
-        <a href="about.html" class="btn btn-secondary">Learn More</a>
-      </div>
+<main id="main">
+<section class="hero" id="top">
+  <video muted loop playsinline autoplay preload="auto" poster="media/hero.jpg" aria-hidden="true" tabindex="-1"><source src="media/hero.mp4" type="video/mp4"></video>
+  <div class="hero-text">
+    <h1>Cosmic Survivors</h1>
+    <p>One ship, and waves of enemies that never stop coming. Keep moving, aim well and choose your upgrades. See how long you last.</p>
+    <div class="actions">
+      <a class="button" href="/game/">Play now</a>
+      <a class="button ghost" href="/game/?bot=1">Watch the bot play</a>
     </div>
-  </section>
+    <p class="fine">Free, single player, on a computer or a phone. Nothing to install and no account.</p>
+  </div>
+</section>
 
-  <!-- Features Section -->
-  <section class="section">
-    <div class="container">
-      <div class="section-header">
-        <h2 class="text-gradient">Why Play Cosmic Survivors?</h2>
-        <div class="section-divider"></div>
-        <p class="section-desc">Experience the ultimate bullet heaven experience with revolutionary gameplay mechanics</p>
-      </div>
-
-      <div class="card-grid reveal">
-        <!-- Feature 1 -->
-        <div class="card">
-          <div class="card-icon" style="background: linear-gradient(135deg, rgba(0,255,255,0.2), rgba(0,255,255,0.05));">
-            ⚔️
-          </div>
-          <h3>Bullet Heaven Combat</h3>
-          <p>Auto-shooting weapons that fill the screen with projectiles. Choose from 10 unique weapons, each with distinct attack patterns and playstyles.</p>
-          <span class="tag tag-cyan">Core Feature</span>
-        </div>
-
-        <!-- Feature 2 -->
-        <div class="card">
-          <div class="card-icon" style="background: linear-gradient(135deg, rgba(255,0,255,0.2), rgba(255,0,255,0.05));">
-            ⚡
-          </div>
-          <h3>Weapon Evolution</h3>
-          <p>Combine weapons to create powerful evolutions with game-changing abilities. Discover synergies and create your perfect build.</p>
-          <span class="tag tag-magenta">Synergy System</span>
-        </div>
-
-        <!-- Feature 3 -->
-        <div class="card">
-          <div class="card-icon" style="background: linear-gradient(135deg, rgba(255,51,85,0.2), rgba(255,51,85,0.05));">
-            👾
-          </div>
-          <h3>Endless Waves</h3>
-          <p>Face escalating enemy waves with increasing difficulty. Every 5th wave spawns a challenging boss with unique mechanics.</p>
-          <span class="tag tag-red">Infinite Scaling</span>
-        </div>
-
-        <!-- Feature 4 -->
-        <div class="card">
-          <div class="card-icon" style="background: linear-gradient(135deg, rgba(255,215,0,0.2), rgba(255,215,0,0.05));">
-            💎
-          </div>
-          <h3>Power-Up System</h3>
-          <p>Choose from 6 passive power-ups at each level. Stack upgrades, trigger combo multipliers, and watch your power grow exponentially.</p>
-          <span class="tag tag-gold">Progression</span>
-        </div>
-
-        <!-- Feature 5 -->
-        <div class="card">
-          <div class="card-icon" style="background: linear-gradient(135deg, rgba(51,255,136,0.2), rgba(51,255,136,0.05));">
-            🌟
-          </div>
-          <h3>Deep Progression</h3>
-          <p>Unlock permanent upgrades through the talent tree. Complete achievements, earn rewards, and grow stronger with every run.</p>
-          <span class="tag tag-green">Meta Progression</span>
-        </div>
-
-        <!-- Feature 6 -->
-        <div class="card">
-          <div class="card-icon" style="background: linear-gradient(135deg, rgba(51,136,255,0.2), rgba(51,136,255,0.05));">
-            🎮
-          </div>
-          <h3>Multiplayer Co-op</h3>
-          <p>Team up with up to 4 players online. Share XP, coordinate builds, and dominate together in this cooperative bullet hell experience.</p>
-          <span class="tag tag-blue">4 Players</span>
-        </div>
-      </div>
+<section id="weapons" class="weapons">
+  <div class="intro">
+    <h2>You aim the laser. The rest fires on its own.</h2>
+    <p>Your first level brings a choice of three of these weapons. Later you can add the others, and raise each one to level 3.</p>
+  </div>
+  <div class="arsenal">
+    <div role="tablist" aria-label="Weapons" aria-orientation="vertical">
+<!--=weaponTabs-->
     </div>
-  </section>
+<!--=weaponPanels-->
+  </div>
+</section>
 
-  <!-- Weapons Showcase -->
-  <section class="section section-alt">
-    <div class="container">
-      <div class="section-header">
-        <h2 class="text-gradient">Featured Weapons</h2>
-        <div class="section-divider"></div>
-        <p class="section-desc">Master unique weapons with distinct attack patterns and upgrade paths</p>
-      </div>
-
-      <div class="card-grid card-grid-2 reveal">
-        <!-- Weapon 1 -->
-        <div class="card">
-          <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1rem;">
-            <h3>Magic Wand</h3>
-            <span class="tag tag-cyan">Projectile</span>
-          </div>
-          <p style="margin-bottom: 0.5rem;">The classic starter weapon. Fires homing projectiles at nearby enemies with moderate damage and fire rate.</p>
-          <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
-            <span class="tag tag-purple">Auto-Target</span>
-            <span class="tag tag-blue">Beginner-Friendly</span>
-          </div>
-        </div>
-
-        <!-- Weapon 2 -->
-        <div class="card">
-          <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1rem;">
-            <h3>Fire Wand</h3>
-            <span class="tag tag-red">Projectile</span>
-          </div>
-          <p style="margin-bottom: 0.5rem;">Shoots piercing fireballs that pass through enemies. Slow but devastating, perfect for clearing dense crowds.</p>
-          <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
-            <span class="tag tag-orange">Pierce</span>
-            <span class="tag tag-red">High Damage</span>
-          </div>
-        </div>
-
-        <!-- Weapon 3 -->
-        <div class="card">
-          <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1rem;">
-            <h3>Garlic</h3>
-            <span class="tag tag-green">Area</span>
-          </div>
-          <p style="margin-bottom: 0.5rem;">Creates a protective aura that damages enemies on contact. Passive defense that grows stronger with upgrades.</p>
-          <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
-            <span class="tag tag-green">Passive</span>
-            <span class="tag tag-cyan">Defense</span>
-          </div>
-        </div>
-      </div>
-
-      <div style="text-align: center; margin-top: 2rem;">
-        <a href="weapons.html" class="btn btn-secondary">View All 10 Weapons</a>
-      </div>
+<section id="bosses" class="bosses">
+  <div class="intro">
+    <h2>Every seventh wave brings a boss</h2>
+    <p>Bosses always show an attack before it lands, so there is time to get away. When one is almost beaten it gets enraged and rests less. A beaten boss always drops a power-up.</p>
+  </div>
+  <article class="boss" style="--c:#ff2bd6">
+    <div class="frame"><video muted loop playsinline preload="none" poster="media/mothership.jpg" width="960" height="540" aria-label="Fight with the Mothership"><source src="media/mothership.mp4" type="video/mp4"></video></div>
+    <div>
+      <h3>Mothership</h3>
+      <p>Fills the arena with rings and spirals of shots. Find the gap and slip through. It also calls in drones.</p>
     </div>
-  </section>
-
-  <!-- Game Stats -->
-  <section class="section">
-    <div class="container">
-      <div class="section-header">
-        <h2 class="text-gradient">By The Numbers</h2>
-        <div class="section-divider"></div>
-      </div>
-
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 2rem; text-align: center;">
-        <div class="reveal">
-          <div style="font-size: 3.5rem; font-family: var(--font-heading); font-weight: 700; background: var(--gradient-primary); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; line-height: 1;">10</div>
-          <div style="font-size: 1.1rem; color: var(--text-secondary); margin-top: 0.5rem;">Unique Weapons</div>
-          <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">Each with evolutions</div>
-        </div>
-
-        <div class="reveal">
-          <div style="font-size: 3.5rem; font-family: var(--font-heading); font-weight: 700; background: var(--gradient-primary); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; line-height: 1;">10</div>
-          <div style="font-size: 1.1rem; color: var(--text-secondary); margin-top: 0.5rem;">Enemy Types</div>
-          <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">Including epic bosses</div>
-        </div>
-
-        <div class="reveal">
-          <div style="font-size: 3.5rem; font-family: var(--font-heading); font-weight: 700; background: var(--gradient-primary); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; line-height: 1;">55K+</div>
-          <div style="font-size: 1.1rem; color: var(--text-secondary); margin-top: 0.5rem;">Lines of Code</div>
-          <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">Built with Phaser 4</div>
-        </div>
-
-        <div class="reveal">
-          <div style="font-size: 3.5rem; font-family: var(--font-heading); font-weight: 700; background: var(--gradient-primary); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; line-height: 1;">∞</div>
-          <div style="font-size: 1.1rem; color: var(--text-secondary); margin-top: 0.5rem;">Replayability</div>
-          <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">Endless progression</div>
-        </div>
-      </div>
+  </article>
+  <article class="boss flip" style="--c:#ff4560">
+    <div class="frame"><video muted loop playsinline preload="none" poster="media/destroyer.jpg" width="960" height="540" aria-label="Fight with the Destroyer"><source src="media/destroyer.mp4" type="video/mp4"></video></div>
+    <div>
+      <h3>Destroyer</h3>
+      <p>Sweeps a laser across the whole arena and marks the spot you stand on just before it explodes. Do not stay there.</p>
     </div>
-  </section>
+  </article>
+</section>
 
-  <!-- CTA Section -->
-  <section class="section section-alt">
-    <div class="container" style="text-align: center;">
-      <div class="reveal">
-        <h2 class="text-gradient" style="font-size: clamp(2rem, 4vw, 3.5rem); margin-bottom: 1.5rem;">Ready to Survive?</h2>
-        <p style="font-size: 1.2rem; color: var(--text-secondary); margin-bottom: 2rem; max-width: 600px; margin-left: auto; margin-right: auto;">
-          Jump into the action now. No downloads, no registration required. Just pure bullet heaven mayhem.
-        </p>
-        <div class="btn-group">
-          <a href="play.html" class="btn btn-primary" style="font-size: 1.1rem; padding: 1rem 3rem;">
-            Play Now - It's Free
-          </a>
-        </div>
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 1rem;">
-          Runs in any modern browser with WebGPU support
-        </p>
-      </div>
+<section id="enemies" class="enemies">
+  <div class="intro">
+    <h2>Ten kinds of trouble</h2>
+    <p>Shown at the size they have in the game. New kinds join in as the waves go on.</p>
+  </div>
+  <ul>
+<!--=enemies-->
+  </ul>
+</section>
+
+<section id="upgrades" class="upgrades">
+  <div class="choice">
+    <div>
+      <h2>Three cards, one pick</h2>
+      <p>Collect the crystals that enemies leave behind to level up. Each level stops the game and offers three cards. Take the same upgrade again to make it stronger.</p>
+      <p>There are <!--=upgradeCount--> upgrades besides the weapons. These are their effects at level 1.</p>
     </div>
-  </section>
+    <div class="frame" style="--c:#00f0ff"><img src="media/cards.jpg" width="1000" height="600" loading="lazy" alt="Choice of three cards: Power Strike, Black Hole and Guardian Angel"></div>
+  </div>
+  <ul>
+<!--=upgradeList-->
+  </ul>
+</section>
 
-  <!-- Footer -->
-  <footer class="footer">
-    <div class="container">
-      <div class="footer-grid">
-        <div class="footer-brand">
-          <div class="footer-logo text-gradient">✦ COSMIC SURVIVORS</div>
-          <p>A Bullet Heaven roguelite set in deep space. Survive endless waves, collect weapons, and become the ultimate cosmic warrior.</p>
-          <div class="footer-socials">
-            <a href="#" aria-label="Discord">💬</a>
-            <a href="#" aria-label="Twitter">🐦</a>
-            <a href="#" aria-label="YouTube">📺</a>
-            <a href="#" aria-label="Reddit">🔴</a>
-          </div>
-        </div>
-        <div class="footer-col">
-          <h4>Game</h4>
-          <ul>
-            <li><a href="about.html">About</a></li>
-            <li><a href="weapons.html">Weapons</a></li>
-            <li><a href="enemies.html">Bestiary</a></li>
-            <li><a href="mechanics.html">Mechanics</a></li>
-          </ul>
-        </div>
-        <div class="footer-col">
-          <h4>Community</h4>
-          <ul>
-            <li><a href="builds.html">Builds</a></li>
-            <li><a href="faq.html">FAQ</a></li>
-            <li><a href="changelog.html">Changelog</a></li>
-            <li><a href="media.html">Media</a></li>
-          </ul>
-        </div>
-        <div class="footer-col">
-          <h4>Play</h4>
-          <ul>
-            <li><a href="play.html">Play in Browser</a></li>
-            <li><a href="#">System Requirements</a></li>
-            <li><a href="#">Bug Report</a></li>
-            <li><a href="#">Contact</a></li>
-          </ul>
-        </div>
-      </div>
-      <div class="footer-bottom">
-        <p>&copy; 2026 Cosmic Survivors. Built with Phaser 4 + bitECS. All rights reserved.</p>
-      </div>
+<section class="run">
+  <h2>What else happens in a run</h2>
+  <dl>
+    <div><dt>Power-ups</dt><dd>Enemies sometimes drop one: double damage, speed, invincibility, a stronger magnet, extra shots or rapid fire. Each works for 10 seconds.</dd></div>
+    <div><dt>Combos</dt><dd>Kill the next enemy within 2 seconds to keep a combo going. It multiplies XP, up to 10 times.</dd></div>
+    <div><dt>Kill streaks</dt><dd>Kills without being hit earn rewards, from bonus XP to a blast that hits every enemy on the screen.</dd></div>
+    <div><dt>Hazards</dt><dd>From wave 10 the arena turns on you too: meteors, electric zones, poison clouds, ice and lava.</dd></div>
+  </dl>
+</section>
+
+<section id="controls" class="controls">
+  <div class="phone">
+    <div class="frame" style="--c:#00f0ff"><img src="media/phone.jpg" width="1688" height="780" loading="lazy" alt="The game on a phone, with a joystick on the left and four ability buttons on the right"></div>
+    <div>
+      <h2>Plays on your phone too</h2>
+      <p>Hold the phone sideways. Your left thumb steers and the ship aims by itself. The buttons on the right use your abilities.</p>
+      <p>To hide the browser bars, add the game to your home screen.</p>
     </div>
-  </footer>
+  </div>
+  <div class="keys">
+    <h2>On a keyboard</h2>
+    <dl>
+      <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Fly, arrow keys work as well</dd></div>
+      <div><dt>Mouse</dt><dd>Aim the laser</dd></div>
+      <div><dt><kbd>Space</kbd></dt><dd>Dash through danger unharmed</dd></div>
+      <div><dt><kbd>Q</kbd></dt><dd>Ultimate, a shockwave around the ship</dd></div>
+      <div><dt><kbd>E</kbd></dt><dd>Bomb, clears all enemy shots</dd></div>
+      <div><dt><kbd>R</kbd></dt><dd>Shield for 3 seconds</dd></div>
+      <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd>Pick a card</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
+    </dl>
+  </div>
+</section>
 
-  <!-- Scripts -->
-  <script src="js/main.js"></script>
+<section id="play" class="play">
+  <h2>Choose how hard it gets</h2>
+  <div class="scroll">
+  <table>
+    <thead><tr><th scope="col">Level</th><th scope="col">Enemy health</th><th scope="col">Enemy damage</th><th scope="col">Enemy speed</th><th scope="col">XP</th><td></td></tr></thead>
+    <tbody>
+<!--=difficulties-->
+    </tbody>
+  </table>
+  </div>
+  <p id="nightmare-note">Nightmare opens after you survive <!--=nightmareMinutes--> minutes on Normal. Your progress towards it stays in this browser.</p>
+  <p>Want to look around first? <a href="/game/?mode=practice">Practice mode</a> has no enemies and gives you a new level every 5 seconds.</p>
+</section>
+</main>
+
+<footer>
+  <a class="brand" href="#top"><!--=player--><span>Cosmic Survivors</span></a>
+  <p>Open source under the MIT license. <a href="https://github.com/robsonek/cosmic-survivors">Code on GitHub</a> and a place to <a href="https://github.com/robsonek/cosmic-survivors/issues">report a problem</a>.</p>
+</footer>
+<script src="js/site.js" defer></script>
 </body>
 </html>

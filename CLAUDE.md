@@ -447,6 +447,7 @@ Wartości wszystkich ulepszeń są w jednej tabeli `src/systems/upgradeValues.ts
 npm run dev          # Start dev server (port 3000)
 npm run build        # Production build
 npm run preview      # Preview production build
+npm run dev:website  # Build game + website, serve on port 8080
 
 # Type checking
 npm run typecheck    # tsc --noEmit
@@ -459,6 +460,12 @@ npm run test:integration  # Integration tests
 # Linting
 npm run lint         # ESLint
 ```
+
+---
+
+## Strona internetowa
+
+Jedna strona: `website/index.html`. Statki, ikony, liczby broni, ulepszeń i poziomów trudności wstawia przy buildzie `scripts/build-website.mjs` w miejsca `<!--=nazwa-->`, prosto z kodu gry. Strona opisuje tylko to, co naprawdę działa w grze. Nagrania w `website/media/` pochodzą z gry.
 
 ---
 
