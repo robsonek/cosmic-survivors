@@ -3,7 +3,7 @@
  * Handles particle emitter lifecycle and position synchronization.
  */
 
-import { defineQuery, enterQuery, exitQuery, type IWorld } from 'bitecs';
+import { defineQuery, enterQuery, exitQuery, type IWorld } from '@ecs/bitecs';
 import * as Phaser from 'phaser';
 import type { IParticleConfig, IParticleEmitter } from '../shared/interfaces/IRenderer';
 import { BlendMode } from '../shared/interfaces/IRenderer';

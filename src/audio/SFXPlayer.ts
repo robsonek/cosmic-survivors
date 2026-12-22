@@ -490,6 +490,8 @@ export class SFXPlayer {
    * Wrap pool instance with our tracking.
    */
   private wrapInstance(id: string, instance: ISoundInstance): ISoundInstance {
+    // Needed inside getters/nested class, where `this` is a different object
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     const self = this;
 
     return {

@@ -5,7 +5,7 @@
  * for all enemy entities.
  */
 
-import { defineQuery, hasComponent } from 'bitecs';
+import { defineQuery, hasComponent } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { IAIContext, IAIBehavior, IAIBehaviorConfig } from '../shared/interfaces/IAI';

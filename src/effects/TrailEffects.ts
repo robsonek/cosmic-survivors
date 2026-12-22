@@ -1195,7 +1195,7 @@ export class TrailEffects {
   /**
    * Update projectile particle emission.
    */
-  private updateProjectileParticles(dt: number): void {
+  private updateProjectileParticles(_dt: number): void {
     const projectileParticles = (this as Record<string, unknown>)
       ._projectileParticles as
       | Map<

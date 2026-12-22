@@ -2,7 +2,7 @@
  * PlayerFactory - Creates player entities with all required components.
  */
 
-import { addEntity, addComponent } from 'bitecs';
+import { addEntity, addComponent, type IWorld as BitWorld } from '@ecs/bitecs';
 import type { IWorld } from '../shared/interfaces/IWorld';
 import {
   Position,
@@ -157,20 +157,20 @@ export class PlayerFactory {
     } = options;
 
     const character = Characters[characterId] || Characters.antonio;
-    const entity = addEntity(this.world.raw as any);
+    const entity = addEntity(this.world.raw as BitWorld);
 
     // Position
-    addComponent(this.world.raw as any, Position, entity);
+    addComponent(this.world.raw as BitWorld, Position, entity);
     Position.x[entity] = x;
     Position.y[entity] = y;
 
     // Velocity
-    addComponent(this.world.raw as any, Velocity, entity);
+    addComponent(this.world.raw as BitWorld, Velocity, entity);
     Velocity.x[entity] = 0;
     Velocity.y[entity] = 0;
 
     // Movement
-    addComponent(this.world.raw as any, Movement, entity);
+    addComponent(this.world.raw as BitWorld, Movement, entity);
     Movement.maxSpeed[entity] = character.speed;
     Movement.acceleration[entity] = character.speed * 10;
     Movement.deceleration[entity] = character.speed * 8;
@@ -178,7 +178,7 @@ export class PlayerFactory {
     Movement.mass[entity] = 1;
 
     // Health
-    addComponent(this.world.raw as any, Health, entity);
+    addComponent(this.world.raw as BitWorld, Health, entity);
     Health.current[entity] = character.health;
     Health.max[entity] = character.health;
     Health.shield[entity] = 0;
@@ -188,7 +188,7 @@ export class PlayerFactory {
     Health.invulnerableTime[entity] = 0;
 
     // Sprite
-    addComponent(this.world.raw as any, Sprite, entity);
+    addComponent(this.world.raw as BitWorld, Sprite, entity);
     Sprite.textureId[entity] = this.registerTexture(character.spriteKey);
     Sprite.frameIndex[entity] = 0;
     Sprite.width[entity] = 32;
@@ -203,7 +203,7 @@ export class PlayerFactory {
     Sprite.visible[entity] = 1;
 
     // Collider
-    addComponent(this.world.raw as any, CircleCollider, entity);
+    addComponent(this.world.raw as BitWorld, CircleCollider, entity);
     CircleCollider.radius[entity] = 12;
     CircleCollider.offsetX[entity] = 0;
     CircleCollider.offsetY[entity] = 0;
@@ -212,7 +212,7 @@ export class PlayerFactory {
     CircleCollider.isTrigger[entity] = 0;
 
     // Player
-    addComponent(this.world.raw as any, Player, entity);
+    addComponent(this.world.raw as BitWorld, Player, entity);
     Player.playerId[entity] = playerId;
     Player.characterId[entity] = this.registerTexture(characterId);
     Player.level[entity] = 1;
@@ -221,7 +221,7 @@ export class PlayerFactory {
     Player.kills[entity] = 0;
 
     // Player Input
-    addComponent(this.world.raw as any, PlayerInput, entity);
+    addComponent(this.world.raw as BitWorld, PlayerInput, entity);
     PlayerInput.moveX[entity] = 0;
     PlayerInput.moveY[entity] = 0;
     PlayerInput.aimX[entity] = 1;
@@ -230,7 +230,7 @@ export class PlayerFactory {
     PlayerInput.inputTick[entity] = 0;
 
     // Stat Modifiers (base values, will be modified by passives/talents)
-    addComponent(this.world.raw as any, StatModifiers, entity);
+    addComponent(this.world.raw as BitWorld, StatModifiers, entity);
     StatModifiers.damageMultiplier[entity] = 1;
     StatModifiers.cooldownReduction[entity] = 0;
     StatModifiers.areaMultiplier[entity] = 1;
@@ -248,14 +248,14 @@ export class PlayerFactory {
     this.applyPassiveAbility(entity, character.passiveAbility);
 
     // Tags
-    addComponent(this.world.raw as any, Tags.Player, entity);
+    addComponent(this.world.raw as BitWorld, Tags.Player, entity);
 
     if (isLocal) {
-      addComponent(this.world.raw as any, Tags.LocalPlayer, entity);
+      addComponent(this.world.raw as BitWorld, Tags.LocalPlayer, entity);
     }
 
     if (isNetworkControlled) {
-      addComponent(this.world.raw as any, Tags.NetworkControlled, entity);
+      addComponent(this.world.raw as BitWorld, Tags.NetworkControlled, entity);
     }
 
     return entity;

@@ -3,7 +3,7 @@
  * Syncs Position, Rotation, Scale, and Sprite visibility with the renderer.
  */
 
-import { defineQuery, enterQuery, exitQuery, hasComponent } from 'bitecs';
+import { defineQuery, enterQuery, exitQuery, hasComponent } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import { Position, Rotation, Scale, Sprite } from '../shared/types/components';

@@ -9,7 +9,7 @@
  * - Summons for summon weapons
  */
 
-import { addComponent, hasComponent } from 'bitecs';
+import { addComponent, hasComponent } from '@ecs/bitecs';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { IEventBus, WeaponFiredEvent } from '../shared/interfaces/IEventBus';
 import { DamageType, GameEvents } from '../shared/interfaces/IEventBus';

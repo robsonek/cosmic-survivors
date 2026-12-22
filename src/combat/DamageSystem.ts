@@ -10,7 +10,7 @@
  * - Damage over time effects
  */
 
-import { defineQuery, hasComponent, addComponent, removeComponent } from 'bitecs';
+import { defineQuery, hasComponent, addComponent, removeComponent } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { IEventBus, DamageEvent, EntityKilledEvent } from '../shared/interfaces/IEventBus';

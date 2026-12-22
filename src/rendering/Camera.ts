@@ -258,8 +258,8 @@ export class Camera implements ICamera {
     const sin = Math.sin(-this._rotation);
 
     // Translate relative to camera
-    let dx = worldX - this._x;
-    let dy = worldY - this._y;
+    const dx = worldX - this._x;
+    const dy = worldY - this._y;
 
     // Apply rotation
     const rotatedX = dx * cos - dy * sin;

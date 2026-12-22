@@ -446,8 +446,8 @@ export class InputManager implements IInputManager {
    */
   private updateAimDirection(): void {
     // Calculate aim direction from screen center to pointer
-    let targetX = this._state.pointerX;
-    let targetY = this._state.pointerY;
+    const targetX = this._state.pointerX;
+    const targetY = this._state.pointerY;
 
     let centerX = window.innerWidth / 2;
     let centerY = window.innerHeight / 2;

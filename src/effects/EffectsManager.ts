@@ -4,7 +4,7 @@
  * Subscribes to game events for automatic effect triggering.
  */
 
-import type { IWorld } from 'bitecs';
+import type { IWorld } from '@ecs/bitecs';
 import type { Renderer } from '../rendering/Renderer';
 import type { Camera } from '../rendering/Camera';
 import type { IEventBus, ISubscription } from '../shared/interfaces/IEventBus';

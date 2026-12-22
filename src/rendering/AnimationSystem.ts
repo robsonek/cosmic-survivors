@@ -3,7 +3,7 @@
  * Updates animation frame indices based on time and animation definitions.
  */
 
-import { defineQuery, enterQuery, exitQuery } from 'bitecs';
+import { defineQuery, enterQuery, exitQuery } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import { Animation, Sprite } from '../shared/types/components';

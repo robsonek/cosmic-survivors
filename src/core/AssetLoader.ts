@@ -410,7 +410,7 @@ export class AssetLoader implements IAssetLoader {
         url,
       });
     } catch (error) {
-      throw new Error(`Failed to load font: ${url}`);
+      throw new Error(`Failed to load font: ${url}`, { cause: error });
     }
   }
 

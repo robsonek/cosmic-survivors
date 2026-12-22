@@ -9,7 +9,7 @@
  * - Hit effects and sounds
  */
 
-import { defineQuery, hasComponent, enterQuery, exitQuery } from 'bitecs';
+import { defineQuery, hasComponent, enterQuery, exitQuery } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld, EntityId } from '../shared/interfaces/IWorld';
 import type { IEventBus, WeaponFiredEvent } from '../shared/interfaces/IEventBus';

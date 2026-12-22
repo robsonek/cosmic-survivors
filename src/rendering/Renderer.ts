@@ -184,6 +184,8 @@ export class Renderer implements IRenderer {
    */
   async init(): Promise<void> {
     return new Promise((resolve, reject) => {
+      // Needed inside getters/nested class, where `this` is a different object
+      // eslint-disable-next-line @typescript-eslint/no-this-alias
       const self = this;
 
       class MainScene extends Phaser.Scene {

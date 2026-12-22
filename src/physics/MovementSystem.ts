@@ -5,7 +5,7 @@
  * and respects maxSpeed limits.
  */
 
-import { defineQuery, hasComponent } from 'bitecs';
+import { defineQuery, hasComponent } from '@ecs/bitecs';
 import type { ISystem } from '../shared/interfaces/ISystem';
 import type { IWorld } from '../shared/interfaces/IWorld';
 import { Position, Velocity, Movement } from '../shared/types/components';

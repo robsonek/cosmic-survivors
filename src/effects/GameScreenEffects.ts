@@ -157,7 +157,7 @@ export class GameScreenEffects {
   /**
    * Flash the screen with a color.
    */
-  flash(color: number, duration: number, alpha: number = 0.5): void {
+  flash(color: number, duration: number, _alpha: number = 0.5): void {
     const camera = this.scene.cameras.main;
     const r = (color >> 16) & 0xff;
     const g = (color >> 8) & 0xff;

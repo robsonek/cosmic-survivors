@@ -513,6 +513,8 @@ export class MusicPlayer {
    * Create ISoundInstance for track.
    */
   private createSoundInstance(track: MusicTrackState): ISoundInstance {
+    // Needed inside getters/nested class, where `this` is a different object
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     const self = this;
     const audio = track.audio;
 

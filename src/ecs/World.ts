@@ -19,11 +19,11 @@ import {
   entityExists as bitEntityExists,
   resetWorld,
   type IWorld as BitECSWorld,
-} from 'bitecs';
+} from '@ecs/bitecs';
 
 import type { IWorld, EntityId, Component } from '@shared/interfaces/IWorld';
 import type { ISystem, ISystemContext } from '@shared/interfaces/ISystem';
-import { MAX_ENTITIES, FIXED_DT } from '@shared/constants/game';
+import { FIXED_DT } from '@shared/constants/game';
 
 /**
  * Cached query entry.
@@ -77,7 +77,7 @@ export class World implements IWorld {
   private _initialized = false;
 
   constructor() {
-    this._raw = createWorld({ maxEntities: MAX_ENTITIES });
+    this._raw = createWorld();
   }
 
   /**
