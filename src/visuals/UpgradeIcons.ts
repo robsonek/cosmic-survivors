@@ -48,6 +48,11 @@ export const UPGRADE_ICONS: Readonly<Record<UpgradeId, IconSpec>> = {
   missile_swarm: { color: WEAPON_COLORS.missiles, path: 'M32 6C41 15 43 26 41 39H23C21 26 23 15 32 6Z M23 29L12 42V50L24 43 M41 29L52 42V50L40 43 M27 45L32 58L37 45' },
   freeze_ray: { color: WEAPON_COLORS.freeze, path: 'M32 32V6 M25 10L32 17L39 10', repeat: 6 },
   black_hole: { color: WEAPON_COLORS.blackHole, path: 'M32 20C46 14 57 24 54 40', repeat: 3, center: circle(8) },
+  thunderstorm: { color: WEAPON_COLORS.lightning, path: 'M18 34A11 11 0 0 1 19 13A14 14 0 0 1 45 13A11 11 0 0 1 48 34 M35 22L23 41H32L28 59L43 35H34Z' },
+  blade_storm: { color: WEAPON_COLORS.blades, path: 'M32 13C41 15 45 20 44 27C40 22 37 20 30 20Z M32 3A29 29 0 0 1 52 11', repeat: 3, center: circle(4) },
+  warhead_swarm: { color: WEAPON_COLORS.missiles, path: 'M32 4C37 9 38 16 37 23H27C26 16 27 9 32 4Z M27 18L21 24 M37 18L43 24', repeat: 3, center: circle(5) },
+  frost_cross: { color: WEAPON_COLORS.freeze, path: 'M32 23V4 M25 9L32 16L39 9 M41 23L47 17', repeat: 4, center: circle(9) },
+  supernova: { color: WEAPON_COLORS.nova, path: 'M32 3L35 17L32 21L29 17Z', repeat: 8, center: circle(8) },
 };
 
 export const upgradeIconKey = (id: UpgradeId): string => `icon_${id}`;

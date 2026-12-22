@@ -4,7 +4,7 @@
  * WeaponVisuals draws the public state.
  */
 
-import { WEAPON_LEVELS, type WeaponId } from './upgradeValues';
+import { EVOLUTIONS, WEAPON_LEVELS, type WeaponId } from './upgradeValues';
 
 export interface WeaponTarget {
   x: number;
@@ -23,12 +23,15 @@ export interface WeaponContext<T extends WeaponTarget> {
   player: { x: number; y: number };
   enemies: readonly T[];
   levelOf(id: WeaponId): number;
+  /** True once the weapon has reached its final form, see EVOLUTIONS. */
+  isEvolved(id: WeaponId): boolean;
   /** 1 = base rate, higher shortens the cooldowns. */
   fireRate: number;
   areaMultiplier: number;
   /** `isTick` marks the small, repeated hits of the beam and the black hole. */
   damage(enemy: T, amount: number, color: number, isTick?: boolean): void;
-  fireMissiles(count: number, damage: number): void;
+  /** `blast` is the radius of the explosion on impact, 0 for none. */
+  fireMissiles(count: number, damage: number, blast: number): void;
 }
 
 interface Point {
@@ -42,6 +45,7 @@ export const WEAPON_COLORS = {
   missiles: 0xff5bd0,
   freeze: 0x8fe9ff,
   blackHole: 0xa040ff,
+  nova: 0xffb03a,
 } as const;
 
 export const LIGHTNING_RANGE = 450;
@@ -60,6 +64,9 @@ const FREEZE_SECONDS = 1.5;
 const HOLE_RANGE = 500;
 const HOLE_PULL = 150;
 const TICK = 0.2;
+/** The explosion of a supernova reaches further than its pull. */
+const NOVA_REACH = 1.35;
+export const NOVA_VISIBLE = 0.5;
 
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -77,13 +84,14 @@ function nearest<T extends WeaponTarget>(from: Point, enemies: readonly T[], ran
   return best;
 }
 
-/** Enemies hit by one bolt: the nearest one, then always the closest next one. */
-export function lightningChain<T extends WeaponTarget>(from: Point, enemies: readonly T[], maxTargets: number): T[] {
+/** Enemies hit by one bolt: the nearest one, then always the closest next one, leaving out those in `skip`. */
+export function lightningChain<T extends WeaponTarget>(from: Point, enemies: readonly T[], maxTargets: number, skip: ReadonlySet<T> = new Set()): T[] {
+  const free = enemies.filter((enemy) => !skip.has(enemy));
   const hit = new Set<T>();
-  let next = nearest(from, enemies, LIGHTNING_RANGE);
+  let next = nearest(from, free, LIGHTNING_RANGE);
   while (next) {
     hit.add(next);
-    next = hit.size < maxTargets ? nearest(next, enemies, LIGHTNING_JUMP, hit) : null;
+    next = hit.size < maxTargets ? nearest(next, free, LIGHTNING_JUMP, hit) : null;
   }
   return [...hit];
 }
@@ -96,19 +104,30 @@ export function isInBeam(from: Point, angle: number, enemy: WeaponTarget): boole
   return along >= 0 && along <= BEAM_LENGTH && across <= BEAM_HALF_WIDTH + enemy.hitRadius * 0.6;
 }
 
+/** Directions of all beams of a (possibly evolved) freeze ray. */
+export function beamAngles(beam: { angle: number; count: number }): number[] {
+  return Array.from({ length: beam.count }, (_, i) => beam.angle + (i / beam.count) * Math.PI * 2);
+}
+
 export class AutoWeapons<T extends WeaponTarget> {
   /** Recent lightning bolts, drawn until `ttl` runs out. */
   bolts: { points: Point[]; ttl: number }[] = [];
-  blades: Point[] = [];
+  /** `outer` marks the second ring of the evolved blades. */
+  blades: (Point & { outer: boolean })[] = [];
   bladeAngle = 0;
-  beam: { angle: number; timeLeft: number; tick: number } | null = null;
+  /** `count` beams are spread evenly around the ship, the first one at `angle`. */
+  beam: { angle: number; count: number; timeLeft: number; tick: number } | null = null;
   hole: { x: number; y: number; radius: number; timeLeft: number; tick: number } | null = null;
+  /** Explosions of the evolved black hole, drawn until `ttl` runs out. */
+  novas: (Point & { radius: number; ttl: number })[] = [];
 
   private readonly cooldowns: Partial<Record<WeaponId, number>> = {};
 
   update(dt: number, ctx: WeaponContext<T>): void {
     for (const bolt of this.bolts) bolt.ttl -= dt;
     this.bolts = this.bolts.filter((bolt) => bolt.ttl > 0);
+    for (const nova of this.novas) nova.ttl -= dt;
+    this.novas = this.novas.filter((nova) => nova.ttl > 0);
 
     this.updateLightning(dt, ctx);
     this.updateBlades(dt, ctx);
@@ -127,14 +146,29 @@ export class AutoWeapons<T extends WeaponTarget> {
   private updateLightning(dt: number, ctx: WeaponContext<T>): void {
     const level = ctx.levelOf('lightning_chain');
     if (level === 0 || !this.isReady('lightning_chain', dt, ctx.fireRate)) return;
-    const { damage, targets, cooldown } = WEAPON_LEVELS.lightning_chain[level - 1];
-    const chain = lightningChain(ctx.player, ctx.enemies, targets);
-    if (chain.length === 0) return;
+    const { damage, targets, cooldown, bolts } = ctx.isEvolved('lightning_chain')
+      ? EVOLUTIONS.thunderstorm.stats
+      : { ...WEAPON_LEVELS.lightning_chain[level - 1], bolts: 1 };
+
+    // Every bolt goes for enemies the previous ones have missed
+    const struck = new Set<T>();
+    const chains: T[][] = [];
+    while (chains.length < bolts) {
+      const chain = lightningChain(ctx.player, ctx.enemies, targets, struck);
+      if (chain.length === 0) break;
+      chain.forEach((enemy) => struck.add(enemy));
+      chains.push(chain);
+    }
+    if (chains.length === 0) return;
 
     this.cooldowns.lightning_chain = cooldown;
     // Positions are copied first, because damage can remove the enemies
-    this.bolts.push({ points: [ctx.player, ...chain].map(({ x, y }) => ({ x, y })), ttl: LIGHTNING_VISIBLE });
-    chain.forEach((enemy, i) => ctx.damage(enemy, damage * LIGHTNING_DECAY ** i, WEAPON_COLORS.lightning));
+    for (const chain of chains) {
+      this.bolts.push({ points: [ctx.player, ...chain].map(({ x, y }) => ({ x, y })), ttl: LIGHTNING_VISIBLE });
+    }
+    for (const chain of chains) {
+      chain.forEach((enemy, i) => ctx.damage(enemy, damage * LIGHTNING_DECAY ** i, WEAPON_COLORS.lightning));
+    }
   }
 
   private updateBlades(dt: number, ctx: WeaponContext<T>): void {
@@ -143,15 +177,23 @@ export class AutoWeapons<T extends WeaponTarget> {
       this.blades = [];
       return;
     }
-    const { damage, count, radius } = WEAPON_LEVELS.orbital_blades[level - 1];
+    const { damage, count, radius, outerCount, outerRadius } = ctx.isEvolved('orbital_blades')
+      ? EVOLUTIONS.blade_storm.stats
+      : { ...WEAPON_LEVELS.orbital_blades[level - 1], outerCount: 0, outerRadius: 0 };
     this.bladeAngle += BLADE_SPEED * ctx.fireRate * dt;
-    this.blades = Array.from({ length: count }, (_, i) => {
-      const angle = this.bladeAngle + (i / count) * Math.PI * 2;
-      return {
-        x: ctx.player.x + Math.cos(angle) * radius * ctx.areaMultiplier,
-        y: ctx.player.y + Math.sin(angle) * radius * ctx.areaMultiplier,
-      };
-    });
+    const ring = (blades: number, ringRadius: number, turn: number, outer: boolean) =>
+      Array.from({ length: blades }, (_, i) => {
+        const angle = turn + (i / blades) * Math.PI * 2;
+        return {
+          x: ctx.player.x + Math.cos(angle) * ringRadius * ctx.areaMultiplier,
+          y: ctx.player.y + Math.sin(angle) * ringRadius * ctx.areaMultiplier,
+          outer,
+        };
+      });
+    this.blades = [
+      ...ring(count, radius, this.bladeAngle, false),
+      ...ring(outerCount, outerRadius, -this.bladeAngle * 0.7, true),
+    ];
     for (const enemy of [...ctx.enemies]) {
       if (enemy.isDead) continue;
       enemy.bladeTimer -= dt;
@@ -167,9 +209,11 @@ export class AutoWeapons<T extends WeaponTarget> {
     const level = ctx.levelOf('missile_swarm');
     if (level === 0 || !this.isReady('missile_swarm', dt, ctx.fireRate)) return;
     if (!ctx.enemies.some((enemy) => !enemy.isDead)) return;
-    const { damage, count, cooldown } = WEAPON_LEVELS.missile_swarm[level - 1];
+    const { damage, count, cooldown, blast } = ctx.isEvolved('missile_swarm')
+      ? EVOLUTIONS.warhead_swarm.stats
+      : { ...WEAPON_LEVELS.missile_swarm[level - 1], blast: 0 };
     this.cooldowns.missile_swarm = cooldown;
-    ctx.fireMissiles(count, damage);
+    ctx.fireMissiles(count, damage, blast);
   }
 
   private updateBeam(dt: number, ctx: WeaponContext<T>): void {
@@ -178,12 +222,14 @@ export class AutoWeapons<T extends WeaponTarget> {
       this.beam = null;
       return;
     }
-    const { damage, slow, duration, cooldown } = WEAPON_LEVELS.freeze_ray[level - 1];
+    const { damage, slow, duration, cooldown, beams } = ctx.isEvolved('freeze_ray')
+      ? EVOLUTIONS.frost_cross.stats
+      : { ...WEAPON_LEVELS.freeze_ray[level - 1], beams: 1 };
     const target = nearest(ctx.player, ctx.enemies, BEAM_LENGTH);
 
     if (!this.beam) {
       if (!this.isReady('freeze_ray', dt, ctx.fireRate) || !target) return;
-      this.beam = { angle: Math.atan2(target.y - ctx.player.y, target.x - ctx.player.x), timeLeft: duration, tick: 0 };
+      this.beam = { angle: Math.atan2(target.y - ctx.player.y, target.x - ctx.player.x), count: beams, timeLeft: duration, tick: 0 };
     }
 
     const beam = this.beam;
@@ -199,7 +245,7 @@ export class AutoWeapons<T extends WeaponTarget> {
     if (beam.tick <= 0) {
       beam.tick += TICK;
       for (const enemy of [...ctx.enemies]) {
-        if (enemy.isDead || !isInBeam(ctx.player, beam.angle, enemy)) continue;
+        if (enemy.isDead || !beamAngles(beam).some((angle) => isInBeam(ctx.player, angle, enemy))) continue;
         enemy.slowTimer = FREEZE_SECONDS;
         enemy.slowFactor = 1 - slow;
         ctx.damage(enemy, damage * TICK, WEAPON_COLORS.freeze, true);
@@ -218,7 +264,9 @@ export class AutoWeapons<T extends WeaponTarget> {
       this.hole = null;
       return;
     }
-    const { damage, radius, duration, cooldown } = WEAPON_LEVELS.black_hole[level - 1];
+    const { damage, radius, duration, cooldown, burst } = ctx.isEvolved('black_hole')
+      ? EVOLUTIONS.supernova.stats
+      : { ...WEAPON_LEVELS.black_hole[level - 1], burst: 0 };
 
     if (!this.hole) {
       if (!this.isReady('black_hole', dt, ctx.fireRate)) return;
@@ -245,6 +293,14 @@ export class AutoWeapons<T extends WeaponTarget> {
     if (hole.timeLeft <= 0) {
       this.hole = null;
       this.cooldowns.black_hole = cooldown;
+      if (burst > 0) this.explode(hole, hole.radius * NOVA_REACH, burst, ctx);
+    }
+  }
+
+  private explode(center: Point, radius: number, damage: number, ctx: WeaponContext<T>): void {
+    this.novas.push({ x: center.x, y: center.y, radius, ttl: NOVA_VISIBLE });
+    for (const enemy of [...ctx.enemies]) {
+      if (!enemy.isDead && distance(center, enemy) <= radius) ctx.damage(enemy, damage, WEAPON_COLORS.nova);
     }
   }
 

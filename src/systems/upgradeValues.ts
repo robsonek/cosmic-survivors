@@ -34,6 +34,50 @@ export function isWeaponId(id: string): id is WeaponId {
   return id in WEAPON_LEVELS;
 }
 
+/**
+ * Final forms of the weapons. A weapon at its highest level evolves when the
+ * player also owns the matching upgrade, at any level.
+ */
+export const EVOLUTIONS = {
+  thunderstorm: {
+    weapon: 'lightning_chain', needs: 'critical_hit',
+    stats: { damage: 75, targets: 8, cooldown: 1, bolts: 3 },
+    text: '{bolts} bolts at once, each through {targets} enemies, {damage} damage',
+  },
+  blade_storm: {
+    weapon: 'orbital_blades', needs: 'fire_rate',
+    stats: { damage: 42, count: 4, radius: 115, outerCount: 6, outerRadius: 190 },
+    text: 'A second ring of {outerCount} blades spins the other way, {damage} damage',
+  },
+  warhead_swarm: {
+    weapon: 'missile_swarm', needs: 'extra_projectile',
+    stats: { damage: 42, count: 9, cooldown: 1.8, blast: 90 },
+    text: 'Fires {count} missiles that explode on impact, {damage} damage',
+  },
+  frost_cross: {
+    weapon: 'freeze_ray', needs: 'area_master',
+    stats: { damage: 105, slow: 0.8, duration: 2, cooldown: 2.2, beams: 4 },
+    text: '{beams} beams in a cross slow enemies by {slow}, {damage} damage/s',
+  },
+  supernova: {
+    weapon: 'black_hole', needs: 'damage_boost',
+    stats: { damage: 85, radius: 200, duration: 3.5, cooldown: 4.5, burst: 350 },
+    text: 'The black hole ends in an explosion, {burst} damage',
+  },
+} as const satisfies Record<string, { weapon: WeaponId; needs: string; stats: Record<string, number>; text: string }>;
+
+export type EvolutionId = keyof typeof EVOLUTIONS;
+export const EVOLUTION_IDS = Object.keys(EVOLUTIONS) as EvolutionId[];
+
+export function isEvolutionId(id: string): id is EvolutionId {
+  return id in EVOLUTIONS;
+}
+
+/** The evolution a weapon leads to. */
+export function evolutionOf(weapon: WeaponId): EvolutionId {
+  return EVOLUTION_IDS.find((id) => EVOLUTIONS[id].weapon === weapon)!;
+}
+
 /** Card text of the weapons; {name} is replaced with the value from WEAPON_LEVELS. */
 const WEAPON_TEXT: Record<WeaponId, string> = {
   lightning_chain: 'Lightning jumps between {targets} enemies, {damage} damage',
@@ -82,9 +126,10 @@ export const UPGRADE_VALUES = {
 } as const satisfies Record<string, readonly number[]>;
 
 export type StatUpgradeId = keyof typeof UPGRADE_VALUES;
-export type UpgradeId = StatUpgradeId | WeaponId;
+export type UpgradeId = StatUpgradeId | WeaponId | EvolutionId;
 
 export function maxUpgradeLevel(id: UpgradeId): number {
+  if (isEvolutionId(id)) return 1;
   return isWeaponId(id) ? WEAPON_LEVELS[id].length : UPGRADE_VALUES[id].length;
 }
 
@@ -137,8 +182,14 @@ function describeWeapon(id: WeaponId, currentLevel: number): string {
   });
 }
 
+function describeEvolution(id: EvolutionId): string {
+  const { text, stats }: { text: string; stats: Record<string, number> } = EVOLUTIONS[id];
+  return text.replace(/\{(\w+)\}/g, (_, key: string) => (key === 'slow' ? percent : plain)(stats[key]));
+}
+
 /** What the player gets by picking this upgrade at its current level. */
 export function describeUpgrade(id: UpgradeId, currentLevel: number): string {
+  if (isEvolutionId(id)) return describeEvolution(id);
   if (isWeaponId(id)) return describeWeapon(id, currentLevel);
   const { text, format } = CARD_TEXT[id];
   const next = format(upgradeValue(id, currentLevel + 1));

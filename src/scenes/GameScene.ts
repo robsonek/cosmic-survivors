@@ -44,7 +44,7 @@ import { Toasts } from '../visuals/Toasts';
 import { SHIP_SIZE, SHIP_SPECS, SHIP_SPRITE_SCALE, createShipTextures } from '../visuals/NeonShips';
 import { decideBotMove, type BotDecision, type BotView } from '../systems/BotPlayer';
 import { isMobile, MobileInputAdapter } from '../mobile';
-import { isWeaponId } from '../systems/upgradeValues';
+import { evolutionOf, isEvolutionId, isWeaponId } from '../systems/upgradeValues';
 import { AutoWeapons, type WeaponContext } from '../systems/AutoWeapons';
 import { PANEL_COLOR, drawNeonBar, drawNeonCircle } from '../visuals/NeonUi';
 import { createUpgradeIcons, upgradeIconKey } from '../visuals/UpgradeIcons';
@@ -125,6 +125,8 @@ interface Projectile extends Phaser.GameObjects.Sprite {
   homing: boolean;
   isEnemy: boolean;
   isCritical: boolean;
+  /** Own explosion on impact, on top of the Explosive Rounds upgrade; 0 for none. */
+  blastRadius: number;
   /** Enemies already hit, so a piercing shot damages each of them once. */
   hitEnemies: Set<number>;
 }
@@ -970,12 +972,15 @@ export class GameScene extends Phaser.Scene {
       level: u.currentLevel,
       maxLevel: u.maxLevel,
       rarity: u.rarity || 'common',
+      badge: isEvolutionId(u.id) ? 'evolution' : undefined,
+      hint: this.upgradeSystem.getEvolutionHint(u.id),
     }));
 
     let botPick: Phaser.Time.TimerEvent | null = null;
     this.upgradeUI.showUpgrades(uiUpgrades, (selected) => {
       this.upgradeSystem.selectUpgrade(selected.id);
       this.applyUpgrades();
+      if (isEvolutionId(selected.id)) this.celebrateEvolution(selected.name);
       this.isSelectingUpgrade = false;
       botPick?.remove();
       this.clearAbilityKeys();
@@ -984,9 +989,16 @@ export class GameScene extends Phaser.Scene {
 
     if (this.bot.enabled) {
       botPick = this.time.delayedCall(BOT_PICK_DELAY_MS, () => {
-        this.upgradeUI.selectCard(Phaser.Math.Between(0, upgrades.length - 1));
+        const evolution = upgrades.findIndex((u) => isEvolutionId(u.id));
+        this.upgradeUI.selectCard(evolution >= 0 ? evolution : Phaser.Math.Between(0, upgrades.length - 1));
       });
     }
+  }
+
+  private celebrateEvolution(name: string): void {
+    const gold = 0xffe14d;
+    this.toasts.show('WEAPON EVOLVED', name, gold);
+    this.showBlast(this.player.x, this.player.y, 220, gold);
   }
 
   private applyUpgrades(): void {
@@ -1693,7 +1705,7 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: flash, scale: 0.2, alpha: 0, duration: 80, onComplete: () => flash.destroy() });
   }
 
-  private firePlayerProjectile(texture: string, angle: number, speed: number, damage: number, homing: boolean): void {
+  private firePlayerProjectile(texture: string, angle: number, speed: number, damage: number, homing: boolean, blastRadius = 0): void {
     const proj = this.add.sprite(this.player.x, this.player.y, texture) as Projectile;
     proj.rotation = angle + Math.PI / 2;
     proj.vx = Math.cos(angle) * speed;
@@ -1703,6 +1715,7 @@ export class GameScene extends Phaser.Scene {
     proj.piercing = this.stats.piercingBonus;
     proj.homing = homing;
     proj.isEnemy = false;
+    proj.blastRadius = blastRadius;
     proj.hitEnemies = new Set();
     proj.isCritical = Math.random() < this.stats.critChance;
     proj.setScale(0.5);
@@ -1722,6 +1735,7 @@ export class GameScene extends Phaser.Scene {
       player: this.player,
       enemies: this.enemies,
       levelOf: (id) => this.upgradeSystem.getUpgradeLevel(id),
+      isEvolved: (id) => this.upgradeSystem.hasUpgrade(evolutionOf(id)),
       fireRate: (this.stats.fireRateMultiplier / BASE_PLAYER_STATS.fireRateMultiplier) * powerUpSystem.getMultipliers().fireRateMultiplier,
       areaMultiplier: this.stats.areaMultiplier,
       damage: (enemy, amount, color, isTick) => {
@@ -1730,11 +1744,11 @@ export class GameScene extends Phaser.Scene {
         const taken = this.damageEnemy(enemy, damage, isTick ? null : color);
         if (!isTick && taken >= 1) this.damageNumbers.showDamage(enemy.x, enemy.y, taken, isCritical, enemy.uid);
       },
-      fireMissiles: (count, damage) => {
+      fireMissiles: (count, damage, blast) => {
         const total = count + this.stats.additionalProjectiles + powerUpSystem.getMultipliers().additionalProjectiles;
         const start = Math.random() * Math.PI * 2;
         for (let i = 0; i < total; i++) {
-          this.firePlayerProjectile('projectile_missile', start + (i / total) * Math.PI * 2, MISSILE_SPEED, damage * this.getDamageMultiplier(), true);
+          this.firePlayerProjectile('projectile_missile', start + (i / total) * Math.PI * 2, MISSILE_SPEED, damage * this.getDamageMultiplier(), true, blast);
         }
       },
     };
@@ -1949,9 +1963,8 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** Explosive Rounds: half damage to everything around the enemy that was hit. */
-  private explodeProjectile(proj: Projectile, hit: Enemy): void {
-    const radius = this.stats.explosionRadius;
+  /** Half damage to everything around the enemy that was hit. */
+  private explodeProjectile(proj: Projectile, hit: Enemy, radius: number): void {
     const { x, y } = hit;
     this.showBlast(x, y, radius, 0xffaa00);
     for (const enemy of [...this.enemies]) {
@@ -1974,6 +1987,7 @@ export class GameScene extends Phaser.Scene {
     proj.homing = false;
     proj.isEnemy = true;
     proj.isCritical = false;
+    proj.blastRadius = 0;
     proj.hitEnemies = new Set();
     proj.setScale(0.6);
     proj.setBlendMode(Phaser.BlendModes.ADD);
@@ -2083,7 +2097,8 @@ export class GameScene extends Phaser.Scene {
         } else if (taken >= 1) {
           this.damageNumbers.showDamage(enemy.x, enemy.y, taken, proj.isCritical, enemy.uid);
         }
-        if (this.stats.explosionRadius > 0) this.explodeProjectile(proj, enemy);
+        const blast = Math.max(this.stats.explosionRadius, proj.blastRadius);
+        if (blast > 0) this.explodeProjectile(proj, enemy, blast);
 
         if (proj.piercing > 0) {
           proj.piercing--;
@@ -2426,7 +2441,10 @@ export class GameScene extends Phaser.Scene {
 
   /** Rebuilt only when a weapon is added or upgraded. */
   private updateWeaponList(): void {
-    const weapons = this.upgradeSystem.getAcquiredUpgrades().filter((upgrade) => isWeaponId(upgrade.id));
+    // An evolved weapon takes the place of the original one
+    const weapons = this.upgradeSystem.getAcquiredUpgrades().filter(({ id }) => (
+      isEvolutionId(id) || (isWeaponId(id) && !this.upgradeSystem.hasUpgrade(evolutionOf(id)))
+    ));
     const state = weapons.map((weapon) => weapon.id + weapon.currentLevel).join();
     if (state === this.shownWeapons) return;
     this.shownWeapons = state;
@@ -2435,7 +2453,7 @@ export class GameScene extends Phaser.Scene {
       const x = 12 + i * 46;
       this.weaponList.add([
         this.add.image(x, 0, upgradeIconKey(weapon.id)).setDisplaySize(32, 32),
-        this.add.text(x + 15, 0, `${weapon.currentLevel}`, { fontFamily: 'monospace', fontSize: '13px', color: '#ffffff' }).setOrigin(0, 0.5),
+        this.add.text(x + 15, 0, isEvolutionId(weapon.id) ? '★' : `${weapon.currentLevel}`, { fontFamily: 'monospace', fontSize: '13px', color: '#ffffff' }).setOrigin(0, 0.5),
       ]);
     });
   }

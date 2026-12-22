@@ -13,6 +13,7 @@ Play it at https://cosmic-survivors.vercel.app
 ## Features
 
 - **6 weapons** - a laser you aim yourself, plus Lightning Chain, Orbital Blades, Missile Swarm, Freeze Ray and Black Hole that fire on their own
+- **5 weapon evolutions** - a weapon at level 3 together with the matching upgrade turns into its final form (the cards show which upgrade it needs)
 - **21 upgrades** - pick one of three cards on every level
 - **10 enemy types** - Swarm, Exploder, Charger, Drone, Shooter, Teleporter, Healer, Shielder, Splitter, Tank
 - **2 bosses** - Mothership and Destroyer, one every 7 waves, with announced attacks and an enraged phase
@@ -24,7 +25,7 @@ Play it at https://cosmic-survivors.vercel.app
 - **Practice mode and a bot** - see the URL parameters below
 - **Phone controls** - joystick, ability buttons and automatic aiming
 
-The repository also holds older code that the game does not use yet, among others multiplayer (Nakama), talents, achievements, elite enemies, treasure chests and weapon evolutions.
+The repository also holds older code that the game does not use yet, among others multiplayer (Nakama), talents, achievements, elite enemies and treasure chests.
 
 ## Tech Stack
 
