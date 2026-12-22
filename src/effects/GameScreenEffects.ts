@@ -303,6 +303,9 @@ export class GameScreenEffects {
    * @param hpPercent Current HP percentage (0-1) for intensity scaling
    */
   setLowHealth(active: boolean, hpPercent: number = 0.25): void {
+    // The pulse sets the intensity directly, so nothing else would fade it out
+    if (this.lowHealthActive && !active) this.vignetteIntensity = 0;
+
     this.lowHealthActive = active;
 
     if (active) {
